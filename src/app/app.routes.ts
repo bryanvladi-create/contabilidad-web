@@ -81,6 +81,13 @@ export const routes: Routes = [
           ),
       },
       {
+        path: 'formulario-104',
+        canActivate: [rolGuard],
+        data: { roles: ['ADMIN', 'CONTADOR', 'AUDITOR', 'AUDITOR_INTERNO', 'AUDITOR_EXTERNO', 'LECTURA'] },
+        loadComponent: () =>
+          import('./features/formulario-104/formulario-104.component').then((m) => m.Formulario104Component),
+      },
+      {
         path: 'conciliacion-bancaria',
         canActivate: [rolGuard],
         data: { roles: ['CONTADOR'], permiteExtra: true },
