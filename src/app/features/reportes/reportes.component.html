@@ -1,0 +1,1032 @@
+<div class="space-y-6">
+  <!-- Header -->
+  <div>
+    <h1 class="text-xl font-semibold text-slate-900 sm:text-2xl">Estados financieros</h1>
+    <p class="mt-1 text-sm text-slate-500">
+      Balance General, Estado de Resultados, y Cuentas por Cobrar / Pagar.
+    </p>
+  </div>
+
+  <!-- Tabs -->
+  <div class="border-b border-slate-200">
+    <nav class="-mb-px flex gap-4 overflow-x-auto sm:gap-6">
+      <button type="button" (click)="cambiarTab('balance')" [class]="claseTab('balance')">
+        Balance General
+      </button>
+      <button type="button" (click)="cambiarTab('resultados')" [class]="claseTab('resultados')">
+        Estado de Resultados
+      </button>
+      <button type="button" (click)="cambiarTab('terceros')" [class]="claseTab('terceros')">
+        CxC / CxP
+      </button>
+    </nav>
+  </div>
+
+  <!-- Comparativo -->
+  @if (tab() === 'balance' || tab() === 'resultados') {
+    <div class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+      <label class="flex items-start gap-2 text-sm text-slate-700 sm:items-center">
+        <input
+          type="checkbox"
+          [checked]="comparar()"
+          (change)="toggleComparar()"
+          class="mt-0.5 h-4 w-4 shrink-0 rounded border-slate-300 sm:mt-0"
+        />
+        <span>
+          <span class="font-medium">Comparar con período anterior</span>
+          <span class="block text-xs text-slate-500 sm:ml-1 sm:inline">
+            (Balance: contra el cierre del año anterior · Resultados: mismo rango, un año antes)
+          </span>
+        </span>
+      </label>
+    </div>
+  }
+
+  <!-- ============================================================
+       BALANCE GENERAL
+       ============================================================ -->
+  @if (tab() === 'balance') {
+    <div class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+      <div class="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end sm:justify-between">
+        <div class="sm:flex-1">
+          <label class="mb-1 block text-xs font-medium text-slate-600">Corte al</label>
+          <input
+            type="date"
+            [ngModel]="hastaBalance()"
+            (ngModelChange)="hastaBalance.set($event)"
+            class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm sm:w-auto"
+          />
+        </div>
+        <div class="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+          <button
+            type="button"
+            (click)="cargarBalance()"
+            class="w-full rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800 sm:w-auto"
+          >Actualizar</button>
+          <button
+            type="button"
+            (click)="exportarBalancePdf()"
+            [disabled]="exportandoBalance()"
+            class="w-full rounded-lg border border-slate-300 px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 disabled:opacity-50 sm:w-auto"
+          >{{ exportandoBalance() ? 'Exportando…' : 'Exportar PDF' }}</button>
+          <button
+            type="button"
+            (click)="exportarBalanceExcel()"
+            [disabled]="exportandoBalance()"
+            class="w-full rounded-lg border border-slate-300 px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 disabled:opacity-50 sm:w-auto"
+          >Exportar Excel</button>
+        </div>
+      </div>
+    </div>
+
+    @if (errorBalance()) {
+      <p class="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-800">{{ errorBalance() }}</p>
+    }
+
+    @if (cargandoBalance()) {
+      <p class="text-sm text-slate-500">Cargando balance…</p>
+    } @else if (balance(); as b) {
+      <!-- Balance desktop -->
+      <div class="hidden overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm lg:block">
+        <table class="w-full text-left text-sm">
+          <thead class="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
+            <tr>
+              <th class="px-4 py-3">Código</th>
+              <th class="px-4 py-3">Cuenta</th>
+              <th class="px-4 py-3 text-right">Actual</th>
+              @if (comparar() && b.comparativo) {
+                <th class="px-4 py-3 text-right">{{ b.comparativo.fechaCorte }}</th>
+                <th class="px-4 py-3 text-right">Variación</th>
+              }
+            </tr>
+          </thead>
+          <tbody>
+            <tr class="bg-slate-100">
+              <td class="px-4 py-2 font-bold text-slate-900" colspan="2">ACTIVO</td>
+              <td class="px-4 py-2 text-right font-bold text-slate-900">{{ b.activo.total | number: '1.2-2' }}</td>
+              @if (comparar() && b.comparativo) {
+                <td class="px-4 py-2 text-right font-bold text-slate-900">{{ b.comparativo.activo.total | number: '1.2-2' }}</td>
+                <td class="px-4 py-2 text-right font-bold" [class.text-green-700]="b.activo.total - b.comparativo.activo.total > 0" [class.text-red-700]="b.activo.total - b.comparativo.activo.total < 0">
+                  {{ (b.activo.total - b.comparativo.activo.total) | number: '1.2-2' }}
+                </td>
+              }
+            </tr>
+            @if (b.activo.categorias.length === 0) {
+              <tr>
+                <td colspan="3" class="px-4 py-2 text-sm italic text-slate-400">Sin movimientos</td>
+                @if (comparar() && b.comparativo) { <td colspan="2"></td> }
+              </tr>
+            } @else {
+              @for (cat of b.activo.categorias; track cat.codigo) {
+                <tr class="bg-slate-50">
+                  <td class="px-4 py-2 font-semibold text-slate-700" colspan="2">{{ cat.etiqueta }}</td>
+                  <td class="px-4 py-2 text-right font-semibold text-slate-700">{{ cat.subtotal | number: '1.2-2' }}</td>
+                  @if (comparar() && b.comparativo) {
+                    @let catAnt = catAnterior(b.comparativo.activo.categorias, cat.codigo);
+                    <td class="px-4 py-2 text-right font-semibold text-slate-700">{{ (catAnt?.subtotal ?? 0) | number: '1.2-2' }}</td>
+                    <td class="px-4 py-2 text-right font-semibold text-slate-700">{{ (cat.subtotal - (catAnt?.subtotal ?? 0)) | number: '1.2-2' }}</td>
+                  }
+                </tr>
+                @for (l of cat.lineas; track l.cuentaId) {
+                  <tr class="border-t border-slate-100">
+                    <td class="px-6 py-2 font-mono text-xs text-slate-600">{{ l.codigo }}</td>
+                    <td class="px-4 py-2 text-slate-700">{{ l.nombre }}</td>
+                    <td class="px-4 py-2 text-right text-slate-800">{{ l.saldo | number: '1.2-2' }}</td>
+                    @if (comparar() && b.comparativo) {
+                      @let lAnt = lineaAnterior(b.comparativo, cat.codigo, l.codigo, 'activo');
+                      <td class="px-4 py-2 text-right text-slate-600">{{ (lAnt ?? 0) | number: '1.2-2' }}</td>
+                      <td class="px-4 py-2 text-right text-slate-600">{{ (l.saldo - (lAnt ?? 0)) | number: '1.2-2' }}</td>
+                    }
+                  </tr>
+                }
+              }
+            }
+            <tr class="border-t-2 border-slate-300 bg-slate-50">
+              <td class="px-4 py-2 font-bold text-slate-900" colspan="2">TOTAL ACTIVO</td>
+              <td class="px-4 py-2 text-right font-bold text-slate-900">{{ b.activo.total | number: '1.2-2' }}</td>
+              @if (comparar() && b.comparativo) {
+                <td class="px-4 py-2 text-right font-bold text-slate-900">{{ b.comparativo.activo.total | number: '1.2-2' }}</td>
+                <td class="px-4 py-2 text-right font-bold text-slate-900">{{ (b.activo.total - b.comparativo.activo.total) | number: '1.2-2' }}</td>
+              }
+            </tr>
+
+            <tr class="bg-slate-100">
+              <td class="px-4 py-2 font-bold text-slate-900" colspan="2">PASIVO</td>
+              <td class="px-4 py-2 text-right font-bold text-slate-900">{{ b.pasivo.total | number: '1.2-2' }}</td>
+              @if (comparar() && b.comparativo) {
+                <td class="px-4 py-2 text-right font-bold text-slate-900">{{ b.comparativo.pasivo.total | number: '1.2-2' }}</td>
+                <td class="px-4 py-2 text-right font-bold text-slate-900">{{ (b.pasivo.total - b.comparativo.pasivo.total) | number: '1.2-2' }}</td>
+              }
+            </tr>
+            @if (b.pasivo.categorias.length === 0) {
+              <tr>
+                <td colspan="3" class="px-4 py-2 text-sm italic text-slate-400">Sin movimientos</td>
+                @if (comparar() && b.comparativo) { <td colspan="2"></td> }
+              </tr>
+            } @else {
+              @for (cat of b.pasivo.categorias; track cat.codigo) {
+                <tr class="bg-slate-50">
+                  <td class="px-4 py-2 font-semibold text-slate-700" colspan="2">{{ cat.etiqueta }}</td>
+                  <td class="px-4 py-2 text-right font-semibold text-slate-700">{{ cat.subtotal | number: '1.2-2' }}</td>
+                  @if (comparar() && b.comparativo) {
+                    @let catAnt = catAnterior(b.comparativo.pasivo.categorias, cat.codigo);
+                    <td class="px-4 py-2 text-right font-semibold text-slate-700">{{ (catAnt?.subtotal ?? 0) | number: '1.2-2' }}</td>
+                    <td class="px-4 py-2 text-right font-semibold text-slate-700">{{ (cat.subtotal - (catAnt?.subtotal ?? 0)) | number: '1.2-2' }}</td>
+                  }
+                </tr>
+                @for (l of cat.lineas; track l.cuentaId) {
+                  <tr class="border-t border-slate-100">
+                    <td class="px-6 py-2 font-mono text-xs text-slate-600">{{ l.codigo }}</td>
+                    <td class="px-4 py-2 text-slate-700">{{ l.nombre }}</td>
+                    <td class="px-4 py-2 text-right text-slate-800">{{ l.saldo | number: '1.2-2' }}</td>
+                    @if (comparar() && b.comparativo) {
+                      @let lAnt = lineaAnterior(b.comparativo, cat.codigo, l.codigo, 'pasivo');
+                      <td class="px-4 py-2 text-right text-slate-600">{{ (lAnt ?? 0) | number: '1.2-2' }}</td>
+                      <td class="px-4 py-2 text-right text-slate-600">{{ (l.saldo - (lAnt ?? 0)) | number: '1.2-2' }}</td>
+                    }
+                  </tr>
+                }
+              }
+            }
+            <tr class="border-t-2 border-slate-300 bg-slate-50">
+              <td class="px-4 py-2 font-bold text-slate-900" colspan="2">TOTAL PASIVO</td>
+              <td class="px-4 py-2 text-right font-bold text-slate-900">{{ b.pasivo.total | number: '1.2-2' }}</td>
+              @if (comparar() && b.comparativo) {
+                <td class="px-4 py-2 text-right font-bold text-slate-900">{{ b.comparativo.pasivo.total | number: '1.2-2' }}</td>
+                <td class="px-4 py-2 text-right font-bold text-slate-900">{{ (b.pasivo.total - b.comparativo.pasivo.total) | number: '1.2-2' }}</td>
+              }
+            </tr>
+
+            <tr class="bg-slate-100">
+              <td class="px-4 py-2 font-bold text-slate-900" colspan="2">PATRIMONIO</td>
+              <td class="px-4 py-2 text-right font-bold text-slate-900">{{ b.patrimonio.total | number: '1.2-2' }}</td>
+              @if (comparar() && b.comparativo) {
+                <td class="px-4 py-2 text-right font-bold text-slate-900">{{ b.comparativo.patrimonio.total | number: '1.2-2' }}</td>
+                <td class="px-4 py-2 text-right font-bold text-slate-900">{{ (b.patrimonio.total - b.comparativo.patrimonio.total) | number: '1.2-2' }}</td>
+              }
+            </tr>
+            @if (b.patrimonio.lineas.length === 0) {
+              <tr>
+                <td colspan="3" class="px-4 py-2 text-sm italic text-slate-400">Sin movimientos</td>
+                @if (comparar() && b.comparativo) { <td colspan="2"></td> }
+              </tr>
+            } @else {
+              @for (l of b.patrimonio.lineas; track l.cuentaId) {
+                <tr class="border-t border-slate-100">
+                  <td class="px-6 py-2 font-mono text-xs text-slate-600">{{ l.codigo }}</td>
+                  <td class="px-4 py-2 text-slate-700" [class.italic]="l.codigo === '3.9.99'" [class.text-slate-500]="l.codigo === '3.9.99'">{{ l.nombre }}</td>
+                  <td class="px-4 py-2 text-right text-slate-800">{{ l.saldo | number: '1.2-2' }}</td>
+                  @if (comparar() && b.comparativo) {
+                    @let lAnt = b.comparativo.patrimonio.lineas.find(x => x.codigo === l.codigo);
+                    <td class="px-4 py-2 text-right text-slate-600">{{ (lAnt?.saldo ?? 0) | number: '1.2-2' }}</td>
+                    <td class="px-4 py-2 text-right text-slate-600">{{ (l.saldo - (lAnt?.saldo ?? 0)) | number: '1.2-2' }}</td>
+                  }
+                </tr>
+              }
+            }
+            <tr class="border-t-2 border-slate-300 bg-slate-50">
+              <td class="px-4 py-2 font-bold text-slate-900" colspan="2">TOTAL PATRIMONIO</td>
+              <td class="px-4 py-2 text-right font-bold text-slate-900">{{ b.patrimonio.total | number: '1.2-2' }}</td>
+              @if (comparar() && b.comparativo) {
+                <td class="px-4 py-2 text-right font-bold text-slate-900">{{ b.comparativo.patrimonio.total | number: '1.2-2' }}</td>
+                <td class="px-4 py-2 text-right font-bold text-slate-900">{{ (b.patrimonio.total - b.comparativo.patrimonio.total) | number: '1.2-2' }}</td>
+              }
+            </tr>
+            <tr class="bg-slate-200">
+              <td class="px-4 py-3 font-bold text-slate-900" colspan="2">TOTAL PASIVO + PATRIMONIO</td>
+              <td class="px-4 py-3 text-right font-bold text-slate-900">{{ b.totalPasivoPatrimonio | number: '1.2-2' }}</td>
+              @if (comparar() && b.comparativo) {
+                <td class="px-4 py-3 text-right font-bold text-slate-900">{{ b.comparativo.totalPasivoPatrimonio | number: '1.2-2' }}</td>
+                <td class="px-4 py-3 text-right font-bold text-slate-900">{{ (b.totalPasivoPatrimonio - b.comparativo.totalPasivoPatrimonio) | number: '1.2-2' }}</td>
+              }
+            </tr>
+          </tbody>
+        </table>
+        <div class="flex items-center justify-between border-t border-slate-200 px-4 py-3 text-sm" [class.bg-green-50]="b.cuadra" [class.text-green-800]="b.cuadra" [class.bg-red-50]="!b.cuadra" [class.text-red-800]="!b.cuadra">
+          <span>
+            Activo: <strong>{{ b.activo.total | number: '1.2-2' }}</strong> = Pasivo + Patrimonio:
+            <strong>{{ b.totalPasivoPatrimonio | number: '1.2-2' }}</strong>
+          </span>
+          <span class="font-semibold">{{ b.cuadra ? 'OK: Cuadra' : 'DESCUADRE' }}</span>
+        </div>
+      </div>
+
+      <!-- Balance móvil/tablet -->
+      <div class="space-y-3 lg:hidden">
+        <div class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+          <div class="border-b-2 border-slate-300 bg-slate-100 p-3">
+            <div class="flex items-center justify-between gap-2">
+              <span class="font-bold text-slate-900">ACTIVO</span>
+              <span class="font-mono font-bold text-slate-900">{{ b.activo.total | number: '1.2-2' }}</span>
+            </div>
+          </div>
+          @if (b.activo.categorias.length === 0) {
+            <p class="p-3 text-sm italic text-slate-400">Sin movimientos</p>
+          } @else {
+            @for (cat of b.activo.categorias; track cat.codigo) {
+              <div class="border-t border-slate-200 first:border-t-0">
+                <div class="bg-slate-50 p-3">
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="font-semibold text-slate-700">{{ cat.etiqueta }}</span>
+                    <span class="font-mono font-semibold text-slate-700">{{ cat.subtotal | number: '1.2-2' }}</span>
+                  </div>
+                </div>
+                @for (l of cat.lineas; track l.cuentaId) {
+                  <div class="border-t border-slate-100 p-3">
+                    <div class="flex items-start justify-between gap-2">
+                      <div class="min-w-0 flex-1">
+                        <p class="font-mono text-[10px] text-slate-500">{{ l.codigo }}</p>
+                        <p class="mt-0.5 text-sm text-slate-700">{{ l.nombre }}</p>
+                      </div>
+                      <span class="shrink-0 font-mono text-sm text-slate-800">{{ l.saldo | number: '1.2-2' }}</span>
+                    </div>
+                  </div>
+                }
+              </div>
+            }
+          }
+          <div class="border-t-2 border-slate-300 bg-slate-50 p-3">
+            <div class="flex items-center justify-between gap-2">
+              <span class="font-bold text-slate-900">TOTAL ACTIVO</span>
+              <span class="font-mono font-bold text-slate-900">{{ b.activo.total | number: '1.2-2' }}</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+          <div class="border-b-2 border-slate-300 bg-slate-100 p-3">
+            <div class="flex items-center justify-between gap-2">
+              <span class="font-bold text-slate-900">PASIVO</span>
+              <span class="font-mono font-bold text-slate-900">{{ b.pasivo.total | number: '1.2-2' }}</span>
+            </div>
+          </div>
+          @if (b.pasivo.categorias.length === 0) {
+            <p class="p-3 text-sm italic text-slate-400">Sin movimientos</p>
+          } @else {
+            @for (cat of b.pasivo.categorias; track cat.codigo) {
+              <div class="border-t border-slate-200 first:border-t-0">
+                <div class="bg-slate-50 p-3">
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="font-semibold text-slate-700">{{ cat.etiqueta }}</span>
+                    <span class="font-mono font-semibold text-slate-700">{{ cat.subtotal | number: '1.2-2' }}</span>
+                  </div>
+                </div>
+                @for (l of cat.lineas; track l.cuentaId) {
+                  <div class="border-t border-slate-100 p-3">
+                    <div class="flex items-start justify-between gap-2">
+                      <div class="min-w-0 flex-1">
+                        <p class="font-mono text-[10px] text-slate-500">{{ l.codigo }}</p>
+                        <p class="mt-0.5 text-sm text-slate-700">{{ l.nombre }}</p>
+                      </div>
+                      <span class="shrink-0 font-mono text-sm text-slate-800">{{ l.saldo | number: '1.2-2' }}</span>
+                    </div>
+                  </div>
+                }
+              </div>
+            }
+          }
+          <div class="border-t-2 border-slate-300 bg-slate-50 p-3">
+            <div class="flex items-center justify-between gap-2">
+              <span class="font-bold text-slate-900">TOTAL PASIVO</span>
+              <span class="font-mono font-bold text-slate-900">{{ b.pasivo.total | number: '1.2-2' }}</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+          <div class="border-b-2 border-slate-300 bg-slate-100 p-3">
+            <div class="flex items-center justify-between gap-2">
+              <span class="font-bold text-slate-900">PATRIMONIO</span>
+              <span class="font-mono font-bold text-slate-900">{{ b.patrimonio.total | number: '1.2-2' }}</span>
+            </div>
+          </div>
+          @if (b.patrimonio.lineas.length === 0) {
+            <p class="p-3 text-sm italic text-slate-400">Sin movimientos</p>
+          } @else {
+            @for (l of b.patrimonio.lineas; track l.cuentaId) {
+              <div class="border-t border-slate-100 p-3 first:border-t-0">
+                <div class="flex items-start justify-between gap-2">
+                  <div class="min-w-0 flex-1">
+                    <p class="font-mono text-[10px] text-slate-500">{{ l.codigo }}</p>
+                    <p class="mt-0.5 text-sm text-slate-700">{{ l.nombre }}</p>
+                  </div>
+                  <span class="shrink-0 font-mono text-sm text-slate-800">{{ l.saldo | number: '1.2-2' }}</span>
+                </div>
+              </div>
+            }
+          }
+          <div class="border-t-2 border-slate-300 bg-slate-50 p-3">
+            <div class="flex items-center justify-between gap-2">
+              <span class="font-bold text-slate-900">TOTAL PATRIMONIO</span>
+              <span class="font-mono font-bold text-slate-900">{{ b.patrimonio.total | number: '1.2-2' }}</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="rounded-xl p-3 text-sm" [class.bg-green-50]="b.cuadra" [class.text-green-800]="b.cuadra" [class.bg-red-50]="!b.cuadra" [class.text-red-800]="!b.cuadra">
+          <p>
+            Activo: <strong>{{ b.activo.total | number: '1.2-2' }}</strong> = Pasivo + Patrimonio:
+            <strong>{{ b.totalPasivoPatrimonio | number: '1.2-2' }}</strong>
+          </p>
+          <p class="mt-1 font-semibold">{{ b.cuadra ? 'OK: Cuadra' : 'DESCUADRE' }}</p>
+        </div>
+      </div>
+    }
+  }
+
+  <!-- ============================================================
+       ESTADO DE RESULTADOS
+       ============================================================ -->
+  @if (tab() === 'resultados') {
+    <div class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+      <div class="flex flex-col gap-3 lg:flex-row lg:flex-wrap lg:items-end lg:justify-between">
+        <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:flex lg:flex-wrap lg:items-end">
+          <div>
+            <label class="mb-1 block text-xs font-medium text-slate-600">Desde</label>
+            <input type="date" [ngModel]="desdeResultados()" (ngModelChange)="desdeResultados.set($event)" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm lg:w-auto" />
+          </div>
+          <div>
+            <label class="mb-1 block text-xs font-medium text-slate-600">Hasta</label>
+            <input type="date" [ngModel]="hastaResultados()" (ngModelChange)="hastaResultados.set($event)" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm lg:w-auto" />
+          </div>
+          <button type="button" (click)="cargarResultados()" class="w-full rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800 sm:col-span-2 lg:w-auto">Actualizar</button>
+        </div>
+        <div class="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+          <button type="button" (click)="exportarResultadosPdf()" [disabled]="exportandoResultados()" class="w-full rounded-lg border border-slate-300 px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 disabled:opacity-50 sm:w-auto">
+            {{ exportandoResultados() ? 'Exportando…' : 'Exportar PDF' }}
+          </button>
+          <button type="button" (click)="exportarResultadosExcel()" [disabled]="exportandoResultados()" class="w-full rounded-lg border border-slate-300 px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 disabled:opacity-50 sm:w-auto">Exportar Excel</button>
+        </div>
+      </div>
+    </div>
+
+    @if (errorResultados()) {
+      <p class="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-800">{{ errorResultados() }}</p>
+    }
+
+    @if (cargandoResultados()) {
+      <p class="text-sm text-slate-500">Cargando estado de resultados…</p>
+    } @else if (resultados(); as r) {
+      <!-- Estado de resultados: escritorio -->
+      <div class="hidden overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm lg:block">
+        <table class="w-full text-left text-sm">
+          <thead class="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
+            <tr>
+              <th class="px-4 py-3">Código</th>
+              <th class="px-4 py-3">Cuenta</th>
+              <th class="px-4 py-3 text-right">Actual</th>
+              @if (comparar() && r.comparativo) {
+                <th class="px-4 py-3 text-right">{{ r.comparativo.desde }} a {{ r.comparativo.hasta }}</th>
+                <th class="px-4 py-3 text-right">Variación</th>
+              }
+            </tr>
+          </thead>
+          <tbody>
+            <!-- Ingresos -->
+            <tr class="bg-slate-100">
+              <td class="px-4 py-2 font-bold text-slate-900" colspan="2">INGRESOS</td>
+              <td class="px-4 py-2 text-right font-bold text-slate-900">{{ r.ingresos.total | number: '1.2-2' }}</td>
+              @if (comparar() && r.comparativo) {
+                <td class="px-4 py-2 text-right font-bold text-slate-900">{{ r.comparativo.ingresos.total | number: '1.2-2' }}</td>
+                <td class="px-4 py-2 text-right font-bold text-slate-900">{{ (r.ingresos.total - r.comparativo.ingresos.total) | number: '1.2-2' }}</td>
+              }
+            </tr>
+            @if (r.ingresos.categorias.length === 0) {
+              <tr>
+                <td colspan="3" class="px-4 py-2 text-sm italic text-slate-400">Sin movimientos</td>
+                @if (comparar() && r.comparativo) { <td colspan="2"></td> }
+              </tr>
+            } @else {
+              @for (cat of r.ingresos.categorias; track cat.codigo) {
+                <tr class="bg-slate-50">
+                  <td class="px-4 py-2 font-semibold text-slate-700" colspan="2">{{ cat.etiqueta }}</td>
+                  <td class="px-4 py-2 text-right font-semibold text-slate-700">{{ cat.subtotal | number: '1.2-2' }}</td>
+                  @if (comparar() && r.comparativo) {
+                    @let catAnt = catAnterior(r.comparativo.ingresos.categorias, cat.codigo);
+                    <td class="px-4 py-2 text-right font-semibold text-slate-700">{{ (catAnt?.subtotal ?? 0) | number: '1.2-2' }}</td>
+                    <td class="px-4 py-2 text-right font-semibold text-slate-700">{{ (cat.subtotal - (catAnt?.subtotal ?? 0)) | number: '1.2-2' }}</td>
+                  }
+                </tr>
+                @for (l of cat.lineas; track l.cuentaId) {
+                  <tr class="border-t border-slate-100">
+                    <td class="px-6 py-2 font-mono text-xs text-slate-600">{{ l.codigo }}</td>
+                    <td class="px-4 py-2 text-slate-700">{{ l.nombre }}</td>
+                    <td class="px-4 py-2 text-right text-slate-800">{{ l.saldo | number: '1.2-2' }}</td>
+                    @if (comparar() && r.comparativo) {
+                      @let lAnt = lineaAnterior(r.comparativo, cat.codigo, l.codigo, 'ingresos');
+                      <td class="px-4 py-2 text-right text-slate-600">{{ (lAnt ?? 0) | number: '1.2-2' }}</td>
+                      <td class="px-4 py-2 text-right text-slate-600">{{ (l.saldo - (lAnt ?? 0)) | number: '1.2-2' }}</td>
+                    }
+                  </tr>
+                }
+              }
+            }
+            <tr class="border-t-2 border-slate-300 bg-slate-50">
+              <td class="px-4 py-2 font-bold text-green-800" colspan="2">TOTAL INGRESOS</td>
+              <td class="px-4 py-2 text-right font-bold text-green-800">{{ r.ingresos.total | number: '1.2-2' }}</td>
+              @if (comparar() && r.comparativo) {
+                <td class="px-4 py-2 text-right font-bold text-green-800">{{ r.comparativo.ingresos.total | number: '1.2-2' }}</td>
+                <td class="px-4 py-2 text-right font-bold text-green-800">{{ (r.ingresos.total - r.comparativo.ingresos.total) | number: '1.2-2' }}</td>
+              }
+            </tr>
+
+            <!-- Costo de ventas y utilidad bruta: omitidos anteriormente en la pantalla -->
+            @if (r.costoVenta; as cv) {
+              <tr class="bg-slate-100">
+                <td class="px-4 py-2 font-bold text-slate-900" colspan="2">(-) COSTO DE VENTAS</td>
+                <td class="px-4 py-2 text-right font-bold text-slate-900">{{ cv.total | number: '1.2-2' }}</td>
+                @if (comparar() && r.comparativo) {
+                  <td class="px-4 py-2 text-right font-bold text-slate-900">{{ (r.comparativo.costoVenta?.total ?? 0) | number: '1.2-2' }}</td>
+                  <td class="px-4 py-2 text-right font-bold text-slate-900">{{ (cv.total - (r.comparativo.costoVenta?.total ?? 0)) | number: '1.2-2' }}</td>
+                }
+              </tr>
+              @if (cv.categorias.length === 0) {
+                <tr>
+                  <td colspan="3" class="px-4 py-2 text-sm italic text-slate-400">Sin movimientos</td>
+                  @if (comparar() && r.comparativo) { <td colspan="2"></td> }
+                </tr>
+              } @else {
+                @for (cat of cv.categorias; track cat.codigo) {
+                  @if (cat.etiqueta.toUpperCase() !== 'COSTO DE VENTAS') {
+                    <tr class="bg-slate-50">
+                      <td class="px-4 py-2 font-semibold text-slate-700" colspan="2">{{ cat.etiqueta }}</td>
+                      <td class="px-4 py-2 text-right font-semibold text-slate-700">{{ cat.subtotal | number: '1.2-2' }}</td>
+                      @if (comparar() && r.comparativo) {
+                        @let catAnt = r.comparativo.costoVenta?.categorias?.find(x => x.codigo === cat.codigo);
+                        <td class="px-4 py-2 text-right font-semibold text-slate-700">{{ (catAnt?.subtotal ?? 0) | number: '1.2-2' }}</td>
+                        <td class="px-4 py-2 text-right font-semibold text-slate-700">{{ (cat.subtotal - (catAnt?.subtotal ?? 0)) | number: '1.2-2' }}</td>
+                      }
+                    </tr>
+                  }
+                  @for (l of cat.lineas; track l.cuentaId) {
+                    <tr class="border-t border-slate-100">
+                      <td class="px-6 py-2 font-mono text-xs text-slate-600">{{ l.codigo }}</td>
+                      <td class="px-4 py-2 text-slate-700">{{ l.nombre }}</td>
+                      <td class="px-4 py-2 text-right text-slate-800">{{ l.saldo | number: '1.2-2' }}</td>
+                      @if (comparar() && r.comparativo) {
+                        @let catAnt = r.comparativo.costoVenta?.categorias?.find(x => x.codigo === cat.codigo);
+                        @let lineaAnt = catAnt?.lineas?.find(x => x.codigo === l.codigo);
+                        <td class="px-4 py-2 text-right text-slate-600">{{ (lineaAnt?.saldo ?? 0) | number: '1.2-2' }}</td>
+                        <td class="px-4 py-2 text-right text-slate-600">{{ (l.saldo - (lineaAnt?.saldo ?? 0)) | number: '1.2-2' }}</td>
+                      }
+                    </tr>
+                  }
+                }
+              }
+            }
+            @if (r.utilidadBruta !== null) {
+              <tr class="border-t-2 border-slate-300 bg-slate-50">
+                <td class="px-4 py-3 font-bold text-slate-900" colspan="2">UTILIDAD BRUTA</td>
+                <td class="px-4 py-3 text-right font-bold text-slate-900">{{ r.utilidadBruta | number: '1.2-2' }}</td>
+                @if (comparar() && r.comparativo) {
+                  <td class="px-4 py-3 text-right font-bold text-slate-900">{{ (r.comparativo.utilidadBruta ?? 0) | number: '1.2-2' }}</td>
+                  <td class="px-4 py-3 text-right font-bold text-slate-900">{{ (r.utilidadBruta - (r.comparativo.utilidadBruta ?? 0)) | number: '1.2-2' }}</td>
+                }
+              </tr>
+            }
+
+            <!-- Gastos -->
+            <tr class="bg-slate-100">
+              <td class="px-4 py-2 font-bold text-slate-900" colspan="2">GASTOS</td>
+              <td class="px-4 py-2 text-right font-bold text-slate-900">{{ r.gastos.total | number: '1.2-2' }}</td>
+              @if (comparar() && r.comparativo) {
+                <td class="px-4 py-2 text-right font-bold text-slate-900">{{ r.comparativo.gastos.total | number: '1.2-2' }}</td>
+                <td class="px-4 py-2 text-right font-bold text-slate-900">{{ (r.gastos.total - r.comparativo.gastos.total) | number: '1.2-2' }}</td>
+              }
+            </tr>
+            @if (r.gastos.categorias.length === 0) {
+              <tr>
+                <td colspan="3" class="px-4 py-2 text-sm italic text-slate-400">Sin movimientos</td>
+                @if (comparar() && r.comparativo) { <td colspan="2"></td> }
+              </tr>
+            } @else {
+              @for (cat of r.gastos.categorias; track cat.codigo) {
+                <tr class="bg-slate-50">
+                  <td class="px-4 py-2 font-semibold text-slate-700" colspan="2">{{ cat.etiqueta }}</td>
+                  <td class="px-4 py-2 text-right font-semibold text-slate-700">{{ cat.subtotal | number: '1.2-2' }}</td>
+                  @if (comparar() && r.comparativo) {
+                    @let catAnt = catAnterior(r.comparativo.gastos.categorias, cat.codigo);
+                    <td class="px-4 py-2 text-right font-semibold text-slate-700">{{ (catAnt?.subtotal ?? 0) | number: '1.2-2' }}</td>
+                    <td class="px-4 py-2 text-right font-semibold text-slate-700">{{ (cat.subtotal - (catAnt?.subtotal ?? 0)) | number: '1.2-2' }}</td>
+                  }
+                </tr>
+                @for (l of cat.lineas; track l.cuentaId) {
+                  <tr class="border-t border-slate-100">
+                    <td class="px-6 py-2 font-mono text-xs text-slate-600">{{ l.codigo }}</td>
+                    <td class="px-4 py-2 text-slate-700">{{ l.nombre }}</td>
+                    <td class="px-4 py-2 text-right text-slate-800">{{ l.saldo | number: '1.2-2' }}</td>
+                    @if (comparar() && r.comparativo) {
+                      @let lAnt = lineaAnterior(r.comparativo, cat.codigo, l.codigo, 'gastos');
+                      <td class="px-4 py-2 text-right text-slate-600">{{ (lAnt ?? 0) | number: '1.2-2' }}</td>
+                      <td class="px-4 py-2 text-right text-slate-600">{{ (l.saldo - (lAnt ?? 0)) | number: '1.2-2' }}</td>
+                    }
+                  </tr>
+                }
+              }
+            }
+            <tr class="border-t-2 border-slate-300 bg-slate-50">
+              <td class="px-4 py-2 font-bold text-red-800" colspan="2">TOTAL GASTOS</td>
+              <td class="px-4 py-2 text-right font-bold text-red-800">{{ r.gastos.total | number: '1.2-2' }}</td>
+              @if (comparar() && r.comparativo) {
+                <td class="px-4 py-2 text-right font-bold text-red-800">{{ r.comparativo.gastos.total | number: '1.2-2' }}</td>
+                <td class="px-4 py-2 text-right font-bold text-red-800">{{ (r.gastos.total - r.comparativo.gastos.total) | number: '1.2-2' }}</td>
+              }
+            </tr>
+
+            <!-- Utilidad operacional -->
+            <tr class="border-t-2 border-slate-300 bg-slate-100">
+              <td class="px-4 py-3 font-bold text-slate-900" colspan="2">UTILIDAD OPERACIONAL</td>
+              <td class="px-4 py-3 text-right font-bold text-slate-900">{{ r.utilidadOperacional | number: '1.2-2' }}</td>
+              @if (comparar() && r.comparativo) {
+                <td class="px-4 py-3 text-right font-bold text-slate-900">{{ r.comparativo.utilidadOperacional | number: '1.2-2' }}</td>
+                <td class="px-4 py-3 text-right font-bold text-slate-900">{{ (r.utilidadOperacional - r.comparativo.utilidadOperacional) | number: '1.2-2' }}</td>
+              }
+            </tr>
+
+            <!-- Utilidad neta -->
+            <tr class="bg-slate-200">
+              <td class="px-4 py-3 font-bold text-slate-900" colspan="2">
+                {{ r.utilidadNeta >= 0 ? 'UTILIDAD NETA DEL EJERCICIO' : 'PÉRDIDA NETA DEL EJERCICIO' }}
+              </td>
+              <td class="px-4 py-3 text-right font-bold" [class.text-green-800]="r.utilidadNeta >= 0" [class.text-red-800]="r.utilidadNeta < 0">
+                {{ r.utilidadNeta | number: '1.2-2' }}
+              </td>
+              @if (comparar() && r.comparativo) {
+                <td class="px-4 py-3 text-right font-bold text-slate-900">{{ r.comparativo.utilidadNeta | number: '1.2-2' }}</td>
+                <td class="px-4 py-3 text-right font-bold text-slate-900">{{ (r.utilidadNeta - r.comparativo.utilidadNeta) | number: '1.2-2' }}</td>
+              }
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <!-- Estado de resultados: móvil/tablet -->
+      <div class="space-y-3 lg:hidden">
+        <!-- Ingresos -->
+        <div class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+          <div class="border-b-2 border-slate-300 bg-slate-100 p-3">
+            <div class="flex items-center justify-between gap-2">
+              <span class="font-bold text-slate-900">INGRESOS</span>
+              <span class="font-mono font-bold text-slate-900">{{ r.ingresos.total | number: '1.2-2' }}</span>
+            </div>
+          </div>
+          @if (r.ingresos.categorias.length === 0) {
+            <p class="p-3 text-sm italic text-slate-400">Sin movimientos</p>
+          } @else {
+            @for (cat of r.ingresos.categorias; track cat.codigo) {
+              <div class="border-t border-slate-200 first:border-t-0">
+                <div class="bg-slate-50 p-3">
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="font-semibold text-slate-700">{{ cat.etiqueta }}</span>
+                    <span class="font-mono font-semibold text-slate-700">{{ cat.subtotal | number: '1.2-2' }}</span>
+                  </div>
+                </div>
+                @for (l of cat.lineas; track l.cuentaId) {
+                  <div class="border-t border-slate-100 p-3">
+                    <div class="flex items-start justify-between gap-2">
+                      <div class="min-w-0 flex-1">
+                        <p class="font-mono text-[10px] text-slate-500">{{ l.codigo }}</p>
+                        <p class="mt-0.5 text-sm text-slate-700">{{ l.nombre }}</p>
+                      </div>
+                      <span class="shrink-0 font-mono text-sm text-slate-800">{{ l.saldo | number: '1.2-2' }}</span>
+                    </div>
+                  </div>
+                }
+              </div>
+            }
+          }
+          <div class="border-t-2 border-slate-300 bg-slate-50 p-3">
+            <div class="flex items-center justify-between gap-2">
+              <span class="font-bold text-green-800">TOTAL INGRESOS</span>
+              <span class="font-mono font-bold text-green-800">{{ r.ingresos.total | number: '1.2-2' }}</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Costo de ventas -->
+        @if (r.costoVenta; as cv) {
+          <div class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+            <div class="border-b-2 border-slate-300 bg-slate-100 p-3">
+              <div class="flex items-center justify-between gap-2">
+                <span class="font-bold text-slate-900">(-) COSTO DE VENTAS</span>
+                <span class="font-mono font-bold text-slate-900">{{ cv.total | number: '1.2-2' }}</span>
+              </div>
+            </div>
+            @if (cv.categorias.length === 0) {
+              <p class="p-3 text-sm italic text-slate-400">Sin movimientos</p>
+            } @else {
+              @for (cat of cv.categorias; track cat.codigo) {
+                @if (cat.etiqueta.toUpperCase() !== 'COSTO DE VENTAS') {
+                  <div class="border-t border-slate-200 bg-slate-50 p-3">
+                    <div class="flex items-center justify-between gap-2">
+                      <span class="font-semibold text-slate-700">{{ cat.etiqueta }}</span>
+                      <span class="font-mono font-semibold text-slate-700">{{ cat.subtotal | number: '1.2-2' }}</span>
+                    </div>
+                  </div>
+                }
+                @for (l of cat.lineas; track l.cuentaId) {
+                  <div class="border-t border-slate-100 p-3">
+                    <div class="flex items-start justify-between gap-2">
+                      <div class="min-w-0 flex-1">
+                        <p class="font-mono text-[10px] text-slate-500">{{ l.codigo }}</p>
+                        <p class="mt-0.5 text-sm text-slate-700">{{ l.nombre }}</p>
+                      </div>
+                      <span class="shrink-0 font-mono text-sm text-slate-800">{{ l.saldo | number: '1.2-2' }}</span>
+                    </div>
+                  </div>
+                }
+              }
+            }
+          </div>
+        }
+
+        @if (r.utilidadBruta !== null) {
+          <div class="rounded-xl border border-slate-200 bg-slate-50 p-3">
+            <div class="flex items-center justify-between gap-2">
+              <span class="font-bold text-slate-900">UTILIDAD BRUTA</span>
+              <span class="font-mono font-bold text-slate-900">{{ r.utilidadBruta | number: '1.2-2' }}</span>
+            </div>
+          </div>
+        }
+
+        <!-- Gastos -->
+        <div class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+          <div class="border-b-2 border-slate-300 bg-slate-100 p-3">
+            <div class="flex items-center justify-between gap-2">
+              <span class="font-bold text-slate-900">GASTOS</span>
+              <span class="font-mono font-bold text-slate-900">{{ r.gastos.total | number: '1.2-2' }}</span>
+            </div>
+          </div>
+          @if (r.gastos.categorias.length === 0) {
+            <p class="p-3 text-sm italic text-slate-400">Sin movimientos</p>
+          } @else {
+            @for (cat of r.gastos.categorias; track cat.codigo) {
+              <div class="border-t border-slate-200 first:border-t-0">
+                <div class="bg-slate-50 p-3">
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="font-semibold text-slate-700">{{ cat.etiqueta }}</span>
+                    <span class="font-mono font-semibold text-slate-700">{{ cat.subtotal | number: '1.2-2' }}</span>
+                  </div>
+                </div>
+                @for (l of cat.lineas; track l.cuentaId) {
+                  <div class="border-t border-slate-100 p-3">
+                    <div class="flex items-start justify-between gap-2">
+                      <div class="min-w-0 flex-1">
+                        <p class="font-mono text-[10px] text-slate-500">{{ l.codigo }}</p>
+                        <p class="mt-0.5 text-sm text-slate-700">{{ l.nombre }}</p>
+                      </div>
+                      <span class="shrink-0 font-mono text-sm text-slate-800">{{ l.saldo | number: '1.2-2' }}</span>
+                    </div>
+                  </div>
+                }
+              </div>
+            }
+          }
+          <div class="border-t-2 border-slate-300 bg-slate-50 p-3">
+            <div class="flex items-center justify-between gap-2">
+              <span class="font-bold text-red-800">TOTAL GASTOS</span>
+              <span class="font-mono font-bold text-red-800">{{ r.gastos.total | number: '1.2-2' }}</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Utilidad operacional -->
+        <div class="rounded-xl border border-slate-200 bg-slate-100 p-3">
+          <div class="flex items-center justify-between gap-2">
+            <span class="font-bold text-slate-900">UTILIDAD OPERACIONAL</span>
+            <span class="font-mono font-bold text-slate-900">{{ r.utilidadOperacional | number: '1.2-2' }}</span>
+          </div>
+        </div>
+
+        <!-- Utilidad neta -->
+        <div class="rounded-xl border border-slate-300 bg-slate-200 p-3 shadow-sm">
+          <div class="flex flex-col gap-1">
+            <span class="text-sm font-bold text-slate-900">
+              {{ r.utilidadNeta >= 0 ? 'UTILIDAD NETA DEL EJERCICIO' : 'PÉRDIDA NETA DEL EJERCICIO' }}
+            </span>
+            <span class="font-mono text-lg font-bold" [class.text-green-800]="r.utilidadNeta >= 0" [class.text-red-800]="r.utilidadNeta < 0">
+              {{ r.utilidadNeta | number: '1.2-2' }}
+            </span>
+          </div>
+        </div>
+      </div>
+    }
+  }
+
+  <!-- ============================================================
+       CxC / CxP
+       ============================================================ -->
+  @if (tab() === 'terceros') {
+    <div class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+      <div class="flex flex-col gap-3 lg:flex-row lg:flex-wrap lg:items-end lg:justify-between">
+        <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:flex lg:flex-wrap lg:items-end">
+          <div>
+            <label class="mb-1 block text-xs font-medium text-slate-600">Tipo</label>
+            <select [ngModel]="tipoTercero()" (ngModelChange)="onTipoTerceroChange($event)" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm lg:w-auto">
+              <option value="CXC">Cuentas por cobrar (clientes)</option>
+              <option value="CXP">Cuentas por pagar (proveedores)</option>
+            </select>
+          </div>
+          <div>
+            <label class="mb-1 block text-xs font-medium text-slate-600">Corte al</label>
+            <input type="date" [ngModel]="hastaTerceros()" (ngModelChange)="hastaTerceros.set($event)" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm lg:w-auto" />
+          </div>
+          <button type="button" (click)="cargarTerceros()" class="w-full rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800 sm:col-span-2 lg:w-auto">Actualizar</button>
+        </div>
+        <div class="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+          <button type="button" (click)="exportarTercerosPdf()" [disabled]="exportandoTerceros()" class="w-full rounded-lg border border-slate-300 px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 disabled:opacity-50 sm:w-auto">
+            {{ exportandoTerceros() ? 'Exportando…' : 'Exportar PDF' }}
+          </button>
+          <button type="button" (click)="exportarTercerosExcel()" [disabled]="exportandoTerceros()" class="w-full rounded-lg border border-slate-300 px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 disabled:opacity-50 sm:w-auto">Exportar Excel</button>
+        </div>
+      </div>
+      @if (saldosTerceros()?.cuentas?.length) {
+        <p class="mt-3 text-xs text-slate-500">
+          Cuentas incluidas:
+          @for (c of saldosTerceros()!.cuentas; track c.codigo; let i = $index) {
+            <span class="font-mono">{{ c.codigo }}</span> {{ c.nombre }}@if (i < saldosTerceros()!.cuentas.length - 1) { <span> · </span> }
+          }
+        </p>
+      }
+    </div>
+
+    @if (errorTerceros()) {
+      <p class="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-800">{{ errorTerceros() }}</p>
+    }
+
+    @if (cargandoTerceros()) {
+      <p class="text-sm text-slate-500">Cargando saldos…</p>
+    } @else if (saldosTerceros(); as s) {
+      @if (s.cuentas.length === 0) {
+        <div class="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
+          No hay cuentas marcadas como <strong>{{ s.tipo }}</strong> en esta empresa.
+          Marcá al menos una cuenta en <strong>Plan de Cuentas</strong> antes de generar este reporte.
+        </div>
+      } @else if (s.terceros.length === 0) {
+        <div class="rounded-xl border border-slate-200 bg-white p-5 text-sm text-slate-500 shadow-sm">
+          No hay saldos pendientes asignados a terceros al {{ s.hasta }}.
+        </div>
+      } @else {
+        <!-- Terceros desktop -->
+        <div class="hidden overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm lg:block">
+          <table class="w-full text-left text-sm">
+            <thead class="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
+              <tr>
+                <th class="px-4 py-3">Identificación</th>
+                <th class="px-4 py-3">Tercero</th>
+                <th class="px-4 py-3 text-right">Debe</th>
+                <th class="px-4 py-3 text-right">Haber</th>
+                <th class="px-4 py-3 text-right">Saldo</th>
+                <th class="px-4 py-3 text-right">Acciones</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (t of s.terceros; track t.terceroId) {
+                <tr class="border-t border-slate-100">
+                  <td class="px-4 py-2 font-mono text-xs text-slate-600">{{ t.tipoIdentificacion }} · {{ t.identificacion }}</td>
+                  <td class="px-4 py-2 text-slate-700">{{ t.razonSocial }}</td>
+                  <td class="px-4 py-2 text-right font-mono text-slate-700">{{ t.totalDebe | number: '1.2-2' }}</td>
+                  <td class="px-4 py-2 text-right font-mono text-slate-700">{{ t.totalHaber | number: '1.2-2' }}</td>
+                  <td class="px-4 py-2 text-right font-mono font-semibold text-slate-900">{{ t.saldo | number: '1.2-2' }}</td>
+                  <td class="px-4 py-2 text-right text-xs">
+                    <button type="button" (click)="abrirModalAuxiliar(t)" class="rounded-lg border border-slate-300 px-2 py-1 text-slate-700 hover:bg-slate-50">Ver movimientos</button>
+                  </td>
+                </tr>
+              }
+              <tr class="border-t-2 border-slate-300 bg-slate-50">
+                <td class="px-4 py-2 font-bold text-slate-900" colspan="4">TOTAL</td>
+                <td class="px-4 py-2 text-right font-mono font-bold text-slate-900">{{ s.total | number: '1.2-2' }}</td>
+                <td></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <!-- Terceros móvil -->
+        <div class="space-y-3 lg:hidden">
+          @for (t of s.terceros; track t.terceroId) {
+            <div class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+              <div class="p-3">
+                <p class="font-mono text-[10px] text-slate-500">{{ t.tipoIdentificacion }} · {{ t.identificacion }}</p>
+                <p class="mt-0.5 text-sm font-medium text-slate-800">{{ t.razonSocial }}</p>
+                <div class="mt-2 grid grid-cols-3 gap-2 text-xs">
+                  <div class="flex flex-col rounded-lg bg-slate-50 px-2 py-1">
+                    <span class="text-slate-500">Debe</span>
+                    <span class="font-mono text-slate-700">{{ t.totalDebe | number: '1.2-2' }}</span>
+                  </div>
+                  <div class="flex flex-col rounded-lg bg-slate-50 px-2 py-1">
+                    <span class="text-slate-500">Haber</span>
+                    <span class="font-mono text-slate-700">{{ t.totalHaber | number: '1.2-2' }}</span>
+                  </div>
+                  <div class="flex flex-col rounded-lg bg-slate-100 px-2 py-1">
+                    <span class="text-slate-500">Saldo</span>
+                    <span class="font-mono font-bold text-slate-900">{{ t.saldo | number: '1.2-2' }}</span>
+                  </div>
+                </div>
+              </div>
+              <div class="border-t border-slate-100 p-3">
+                <button type="button" (click)="abrirModalAuxiliar(t)" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-700 hover:bg-slate-50">Ver movimientos</button>
+              </div>
+            </div>
+          }
+          <div class="rounded-xl border border-slate-300 bg-slate-100 p-3 shadow-sm">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-sm font-bold text-slate-900">TOTAL</span>
+              <span class="font-mono font-bold text-slate-900">{{ s.total | number: '1.2-2' }}</span>
+            </div>
+          </div>
+        </div>
+      }
+
+      @if (s.cuentas.length > 0) {
+        <div class="mt-3 rounded-xl border border-slate-200 bg-white p-4 text-sm shadow-sm" data-testid="conciliacion-contable">
+          <p class="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Cuadre con el saldo contable</p>
+          <div class="flex items-center justify-between gap-2 py-1">
+            <span class="text-slate-600">Total de terceros con saldo asignado</span>
+            <span class="font-mono text-slate-800">{{ s.total | number: '1.2-2' }}</span>
+          </div>
+          <div class="flex items-center justify-between gap-2 py-1">
+            <span class="text-slate-600">
+              Sin {{ s.tipo === 'CXC' ? 'cliente' : 'proveedor' }} asignado
+              <span class="text-xs text-slate-400">(debe {{ s.sinTercero.totalDebe | number: '1.2-2' }} · haber {{ s.sinTercero.totalHaber | number: '1.2-2' }})</span>
+            </span>
+            <span class="font-mono text-slate-800">{{ s.sinTercero.saldo | number: '1.2-2' }}</span>
+          </div>
+          <div class="flex items-center justify-between gap-2 border-t border-slate-200 py-1 pt-2">
+            <span class="font-semibold text-slate-900">Saldo contable de las cuentas</span>
+            <span class="font-mono font-bold text-slate-900">{{ s.saldoContable | number: '1.2-2' }}</span>
+          </div>
+          @if (s.sinTercero.totalDebe !== 0 || s.sinTercero.totalHaber !== 0) {
+            <p class="mt-2 rounded-lg bg-amber-50 p-2 text-xs text-amber-800">
+              Hay movimientos en estas cuentas sin {{ s.tipo === 'CXC' ? 'cliente' : 'proveedor' }} asignado. Aparecen en el libro mayor,
+              pero no en ningún tercero; asígnalos en el asiento correspondiente para que figuren en el saldo individual.
+            </p>
+          }
+        </div>
+      }
+    }
+  }
+</div>
+
+<!-- Modal Libro Auxiliar por tercero -->
+@if (modalAuxiliar(); as m) {
+  <div class="fixed inset-0 z-50 flex items-stretch justify-center overflow-y-auto bg-slate-900/50 p-0 sm:items-start sm:p-4">
+    <div class="min-h-full w-full bg-white p-4 shadow-2xl sm:mt-8 sm:min-h-0 sm:max-w-5xl sm:rounded-xl sm:p-6">
+      <div class="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+        <div>
+          <h2 class="text-lg font-semibold text-slate-900">
+            Libro auxiliar
+            @if (m.tipo === 'CXC') { <span class="text-sky-700">— Cliente</span> }
+            @else { <span class="text-amber-700">— Proveedor</span> }
+          </h2>
+          <p class="mt-1 text-xs text-slate-500">{{ m.razonSocial }} · <span class="font-mono">{{ m.identificacion }}</span></p>
+        </div>
+        <button type="button" (click)="cerrarModalAuxiliar()" class="self-end rounded-lg border border-slate-300 px-3 py-1.5 text-sm text-slate-700 hover:bg-slate-50 sm:self-start">Cerrar</button>
+      </div>
+
+      <div class="mt-4 grid grid-cols-1 gap-3 border-t border-slate-200 pt-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div>
+          <label class="mb-1 block text-xs font-medium text-slate-600">Desde</label>
+          <input type="date" [ngModel]="desdeAuxiliar()" (ngModelChange)="desdeAuxiliar.set($event)" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+        </div>
+        <div>
+          <label class="mb-1 block text-xs font-medium text-slate-600">Hasta</label>
+          <input type="date" [ngModel]="hastaAuxiliar()" (ngModelChange)="hastaAuxiliar.set($event)" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+        </div>
+        <div class="flex items-end gap-2 lg:col-span-2">
+          <button type="button" (click)="cargarAuxiliar()" class="w-full rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800 sm:w-auto">Actualizar</button>
+          <button type="button" (click)="exportarAuxiliarPdf()" [disabled]="exportandoAuxiliar()" class="w-full rounded-lg border border-slate-300 px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 disabled:opacity-50 sm:w-auto">{{ exportandoAuxiliar() ? 'Exportando…' : 'PDF' }}</button>
+          <button type="button" (click)="exportarAuxiliarExcel()" [disabled]="exportandoAuxiliar()" class="w-full rounded-lg border border-slate-300 px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 disabled:opacity-50 sm:w-auto">Excel</button>
+        </div>
+      </div>
+
+      @if (errorAuxiliar()) {
+        <p class="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800">{{ errorAuxiliar() }}</p>
+      }
+      @if (cargandoAuxiliar()) {
+        <p class="mt-4 text-sm text-slate-500">Cargando movimientos…</p>
+      } @else if (libroAuxiliar(); as la) {
+        <!-- Libro auxiliar desktop -->
+        <div class="mt-4 hidden overflow-hidden rounded-lg border border-slate-200 bg-white md:block">
+          <table class="w-full text-left text-xs">
+            <thead class="bg-slate-50 uppercase tracking-wide text-slate-500">
+              <tr>
+                <th class="px-3 py-2">Fecha</th>
+                <th class="px-3 py-2 text-right">#</th>
+                <th class="px-3 py-2">Cuenta</th>
+                <th class="px-3 py-2">Glosa</th>
+                <th class="px-3 py-2 text-right">Debe</th>
+                <th class="px-3 py-2 text-right">Haber</th>
+                <th class="px-3 py-2 text-right">Saldo</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr class="bg-slate-50">
+                <td class="px-3 py-2 text-slate-500" colspan="6"><em>Saldo inicial (histórico)</em></td>
+                <td class="px-3 py-2 text-right font-mono font-semibold text-slate-900">{{ la.saldoInicial | number: '1.2-2' }}</td>
+              </tr>
+              @for (mov of la.movimientos; track mov.numero + '-' + mov.fecha) {
+                <tr class="border-t border-slate-100">
+                  <td class="px-3 py-2 font-mono text-slate-700">{{ mov.fecha }}</td>
+                  <td class="px-3 py-2 text-right font-mono text-slate-600">{{ mov.numero }}</td>
+                  <td class="px-3 py-2 text-slate-600">{{ mov.cuentaCodigo }}</td>
+                  <td class="px-3 py-2 text-slate-700">{{ mov.glosa }}</td>
+                  <td class="px-3 py-2 text-right font-mono text-slate-700">{{ mov.debe > 0 ? (mov.debe | number: '1.2-2') : '—' }}</td>
+                  <td class="px-3 py-2 text-right font-mono text-slate-700">{{ mov.haber > 0 ? (mov.haber | number: '1.2-2') : '—' }}</td>
+                  <td class="px-3 py-2 text-right font-mono font-semibold text-slate-900">{{ mov.saldoAcumulado | number: '1.2-2' }}</td>
+                </tr>
+              }
+              <tr class="border-t-2 border-slate-300 bg-slate-50">
+                <td class="px-3 py-2 font-bold text-slate-900" colspan="4">TOTALES</td>
+                <td class="px-3 py-2 text-right font-mono font-bold text-slate-900">{{ la.totalDebe | number: '1.2-2' }}</td>
+                <td class="px-3 py-2 text-right font-mono font-bold text-slate-900">{{ la.totalHaber | number: '1.2-2' }}</td>
+                <td class="px-3 py-2 text-right font-mono font-bold text-slate-900">{{ la.saldoFinal | number: '1.2-2' }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <!-- Libro auxiliar móvil -->
+        <div class="mt-4 space-y-2 md:hidden">
+          <div class="rounded-lg border border-slate-200 bg-slate-50 p-3">
+            <div class="flex items-center justify-between">
+              <span class="text-xs italic text-slate-500">Saldo inicial (histórico)</span>
+              <span class="font-mono text-sm font-semibold text-slate-900">{{ la.saldoInicial | number: '1.2-2' }}</span>
+            </div>
+          </div>
+          @for (mov of la.movimientos; track mov.numero + '-' + mov.fecha) {
+            <div class="rounded-lg border border-slate-200 bg-white p-3">
+              <div class="flex items-center gap-2 text-xs text-slate-500">
+                <span class="font-mono">{{ mov.fecha }}</span><span>·</span>
+                <span class="font-mono">#{{ mov.numero }}</span><span>·</span>
+                <span class="font-mono">{{ mov.cuentaCodigo }}</span>
+              </div>
+              <p class="mt-1 text-sm text-slate-700">{{ mov.glosa }}</p>
+              <div class="mt-2 flex flex-wrap gap-3 font-mono text-xs">
+                @if (mov.debe > 0) { <span class="text-slate-700">Debe: {{ mov.debe | number: '1.2-2' }}</span> }
+                @if (mov.haber > 0) { <span class="text-slate-700">Haber: {{ mov.haber | number: '1.2-2' }}</span> }
+                <span class="font-semibold text-slate-900">Saldo: {{ mov.saldoAcumulado | number: '1.2-2' }}</span>
+              </div>
+            </div>
+          }
+          <div class="rounded-lg border border-slate-300 bg-slate-100 p-3">
+            <div class="flex flex-col gap-1 text-xs">
+              <div class="flex items-center justify-between">
+                <span class="text-slate-500">Total Debe</span>
+                <span class="font-mono font-semibold text-slate-900">{{ la.totalDebe | number: '1.2-2' }}</span>
+              </div>
+              <div class="flex items-center justify-between">
+                <span class="text-slate-500">Total Haber</span>
+                <span class="font-mono font-semibold text-slate-900">{{ la.totalHaber | number: '1.2-2' }}</span>
+              </div>
+              <div class="flex items-center justify-between border-t border-slate-300 pt-1">
+                <span class="font-bold text-slate-700">Saldo final</span>
+                <span class="font-mono font-bold text-slate-900">{{ la.saldoFinal | number: '1.2-2' }}</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      }
+    </div>
+  </div>
+}

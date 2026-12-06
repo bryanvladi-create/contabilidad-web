@@ -1,0 +1,396 @@
+
+import { CommonModule, DecimalPipe } from '@angular/common';
+import { HttpErrorResponse } from '@angular/common/http';
+import {
+  ChangeDetectionStrategy,
+  ChangeDetectorRef,
+  Component,
+  computed,
+  inject,
+  signal,
+} from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { PlanCuenta, PlanCuentasService } from '../plan-cuentas/plan-cuentas.service';
+import { ReportesService } from '../reportes/reportes.service';
+import { etiquetaSaldoAnterior } from './libro-mayor.util';
+import {
+  FiltrosLibroMayor,
+  LibroMayor,
+  LibroMayorService,
+} from './libro-mayor.service';
+
+function hoyISO(): string {
+  const d = new Date();
+  const mes = String(d.getMonth() + 1).padStart(2, '0');
+  const dia = String(d.getDate()).padStart(2, '0');
+  return `${d.getFullYear()}-${mes}-${dia}`;
+}
+
+function primerDiaAnioISO(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-01-01`;
+}
+
+@Component({
+  selector: 'app-libro-mayor',
+  standalone: true,
+  imports: [CommonModule, FormsModule, DecimalPipe],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  template: `
+    <div class="space-y-4">
+      <!-- ============================================================
+           Header
+           ============================================================ -->
+      <header class="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+        <div>
+          <h1 class="text-xl font-semibold text-slate-900">Libro Mayor</h1>
+          <p class="text-sm text-slate-500">
+            Movimientos y saldo acumulado por cuenta, con filtro por rango de fechas y centro de costo.
+          </p>
+        </div>
+
+        @if (reporte()) {
+          <div class="flex flex-col gap-2 sm:flex-row">
+            <button type="button" (click)="exportar('pdf')" [disabled]="exportando() !== null"
+              class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-700 hover:bg-slate-50 disabled:opacity-50 sm:w-auto">
+              {{ exportando() === 'pdf' ? 'Generando...' : 'Exportar PDF' }}
+            </button>
+            <button type="button" (click)="exportar('xlsx')" [disabled]="exportando() !== null"
+              class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-700 hover:bg-slate-50 disabled:opacity-50 sm:w-auto">
+              {{ exportando() === 'xlsx' ? 'Generando...' : 'Exportar Excel' }}
+            </button>
+          </div>
+        }
+      </header>
+
+      <!-- ============================================================
+           Filtros
+           ============================================================ -->
+      <div class="grid grid-cols-1 gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:grid-cols-2 md:grid-cols-4">
+        <label class="text-sm sm:col-span-2 md:col-span-2">
+          <span class="block text-slate-600">Cuenta <span class="text-red-500">*</span></span>
+          <select [(ngModel)]="cuentaId"
+            class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+            <option value="">— Seleccioná una cuenta —</option>
+            @for (c of cuentasMovimiento(); track c.id) {
+              <option [value]="c.id">{{ c.codigo }} — {{ c.nombre }}</option>
+            }
+          </select>
+        </label>
+
+        <label class="text-sm">
+          <span class="block text-slate-600">Desde</span>
+          <input type="date" [(ngModel)]="desde"
+            class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+        </label>
+
+        <label class="text-sm">
+          <span class="block text-slate-600">Hasta</span>
+          <input type="date" [(ngModel)]="hasta"
+            class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+        </label>
+
+        <label class="text-sm sm:col-span-2 md:col-span-3">
+          <span class="block text-slate-600">Centro de costo (opcional)</span>
+          <select [(ngModel)]="centroCosto"
+            class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+            <option value="">— Todos —</option>
+            @for (c of centrosCosto(); track c) {
+              <option [value]="c">{{ c }}</option>
+            }
+          </select>
+        </label>
+
+        <div class="flex items-end">
+          <button type="button" (click)="consultar()" [disabled]="cargando() || !cuentaId || !desde || !hasta"
+            class="w-full rounded-lg bg-slate-900 px-3 py-2 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-50">
+            {{ cargando() ? 'Consultando...' : 'Consultar' }}
+          </button>
+        </div>
+      </div>
+
+      @if (error()) {
+        <div class="rounded-lg bg-red-50 p-3 text-sm text-red-800">
+          {{ error() }}
+          <button type="button" class="ml-2 underline" (click)="error.set(null)">cerrar</button>
+        </div>
+      }
+
+      @if (reporte(); as r) {
+        <!-- ============================================================
+             Encabezado del reporte
+             ============================================================ -->
+        <div class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+          <p class="text-sm text-slate-700">
+            <strong>{{ r.cuenta.codigo }} — {{ r.cuenta.nombre }}</strong>
+            <span class="ml-2 text-xs text-slate-500">Naturaleza: {{ r.cuenta.naturaleza }}</span>
+          </p>
+          <p class="text-xs text-slate-500">
+            Del {{ formatearFecha(r.desde) }} al {{ formatearFecha(r.hasta) }}
+            @if (r.centroCosto) {
+              · Centro de costo: <strong>{{ r.centroCosto }}</strong>
+            }
+          </p>
+        </div>
+
+        <!-- ============================================================
+             Vista desktop: tabla (≥ lg)
+             ============================================================ -->
+        <div class="hidden overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm lg:block">
+          <table class="w-full text-left text-sm">
+            <thead class="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
+              <tr>
+                <th class="px-3 py-2">Fecha</th>
+                <th class="px-3 py-2">#</th>
+                <th class="px-3 py-2">Glosa</th>
+                <th class="px-3 py-2 text-right">Debe</th>
+                <th class="px-3 py-2 text-right">Haber</th>
+                <th class="px-3 py-2 text-right">Saldo</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr class="border-t border-slate-100 bg-slate-50">
+                <td colspan="5" class="px-3 py-2 text-xs italic text-slate-600">
+                  {{ etiquetaSaldoAnterior(r.desde) }}
+                </td>
+                <td class="px-3 py-2 text-right font-mono font-semibold text-slate-800">
+                  {{ r.saldoInicial | number: '1.2-2' }}
+                </td>
+              </tr>
+              @for (m of r.movimientos; track $index) {
+                <tr class="border-t border-slate-100 hover:bg-slate-50">
+                  <td class="px-3 py-2 text-slate-700">{{ formatearFecha(m.fecha) }}</td>
+                  <td class="px-3 py-2 font-mono text-slate-600">{{ m.numero }}</td>
+                  <td class="px-3 py-2 text-slate-700">{{ m.glosa }}</td>
+                  <td class="px-3 py-2 text-right font-mono text-slate-700">
+                    {{ m.debe > 0 ? (m.debe | number: '1.2-2') : '—' }}
+                  </td>
+                  <td class="px-3 py-2 text-right font-mono text-slate-700">
+                    {{ m.haber > 0 ? (m.haber | number: '1.2-2') : '—' }}
+                  </td>
+                  <td class="px-3 py-2 text-right font-mono font-semibold text-slate-900">
+                    {{ m.saldoAcumulado | number: '1.2-2' }}
+                  </td>
+                </tr>
+              }
+              @if (r.movimientos.length === 0) {
+                <tr class="border-t border-slate-100">
+                  <td colspan="6" class="px-3 py-4 text-center text-sm italic text-slate-500">
+                    Sin movimientos en el rango seleccionado.
+                  </td>
+                </tr>
+              }
+              <tr class="border-t-2 border-slate-800 bg-slate-100">
+                <td colspan="3" class="px-3 py-2 text-sm font-semibold text-slate-800">TOTALES</td>
+                <td class="px-3 py-2 text-right font-mono font-bold text-slate-900">
+                  {{ r.totalDebe | number: '1.2-2' }}
+                </td>
+                <td class="px-3 py-2 text-right font-mono font-bold text-slate-900">
+                  {{ r.totalHaber | number: '1.2-2' }}
+                </td>
+                <td class="px-3 py-2 text-right font-mono font-bold text-slate-900">
+                  {{ r.saldoFinal | number: '1.2-2' }}
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <!-- ============================================================
+             Vista móvil/tablet: cards apiladas (< lg)
+             ============================================================ -->
+        <div class="space-y-2 lg:hidden">
+          <!-- Saldo inicial -->
+          <div class="rounded-xl border border-slate-200 bg-slate-50 p-3 shadow-sm">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-xs italic text-slate-600">{{ etiquetaSaldoAnterior(r.desde) }}</span>
+              <span class="shrink-0 font-mono font-semibold text-slate-800">
+                {{ r.saldoInicial | number: '1.2-2' }}
+              </span>
+            </div>
+          </div>
+
+          <!-- Movimientos -->
+          @for (m of r.movimientos; track $index) {
+            <div class="rounded-xl border border-slate-200 bg-white p-3 shadow-sm">
+              <div class="flex items-start justify-between gap-2">
+                <div class="min-w-0 flex-1">
+                  <p class="text-xs text-slate-500">
+                    {{ formatearFecha(m.fecha) }} · <span class="font-mono">#{{ m.numero }}</span>
+                  </p>
+                  <p class="mt-0.5 text-sm text-slate-800">{{ m.glosa }}</p>
+                </div>
+                <div class="shrink-0 text-right">
+                  <p class="text-[10px] uppercase tracking-wide text-slate-400">Saldo</p>
+                  <p class="font-mono text-sm font-semibold text-slate-900">
+                    {{ m.saldoAcumulado | number: '1.2-2' }}
+                  </p>
+                </div>
+              </div>
+              <div class="mt-2 grid grid-cols-2 gap-2 text-xs">
+                <div class="flex items-center justify-between rounded-lg bg-slate-50 px-2 py-1">
+                  <span class="text-slate-500">Debe</span>
+                  <span class="font-mono text-slate-700">
+                    {{ m.debe > 0 ? (m.debe | number: '1.2-2') : '—' }}
+                  </span>
+                </div>
+                <div class="flex items-center justify-between rounded-lg bg-slate-50 px-2 py-1">
+                  <span class="text-slate-500">Haber</span>
+                  <span class="font-mono text-slate-700">
+                    {{ m.haber > 0 ? (m.haber | number: '1.2-2') : '—' }}
+                  </span>
+                </div>
+              </div>
+            </div>
+          }
+
+          @if (r.movimientos.length === 0) {
+            <p class="rounded-xl border border-slate-200 bg-white p-5 text-center text-sm italic text-slate-500 shadow-sm">
+              Sin movimientos en el rango seleccionado.
+            </p>
+          }
+
+          <!-- Totales -->
+          <div class="rounded-xl border-2 border-slate-800 bg-slate-100 p-3 shadow-sm">
+            <p class="text-xs font-semibold uppercase tracking-wide text-slate-800">Totales</p>
+            <div class="mt-2 space-y-1 text-sm">
+              <div class="flex items-center justify-between">
+                <span class="text-slate-600">Debe</span>
+                <span class="font-mono font-bold text-slate-900">
+                  {{ r.totalDebe | number: '1.2-2' }}
+                </span>
+              </div>
+              <div class="flex items-center justify-between">
+                <span class="text-slate-600">Haber</span>
+                <span class="font-mono font-bold text-slate-900">
+                  {{ r.totalHaber | number: '1.2-2' }}
+                </span>
+              </div>
+              <div class="flex items-center justify-between border-t border-slate-300 pt-1">
+                <span class="font-semibold text-slate-700">Saldo final</span>
+                <span class="font-mono font-bold text-slate-900">
+                  {{ r.saldoFinal | number: '1.2-2' }}
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+      } @else if (!cargando()) {
+        <div class="rounded-xl border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-500">
+          Seleccioná una cuenta, un rango de fechas y presioná <strong>Consultar</strong>.
+        </div>
+      }
+    </div>
+  `,
+})
+export class LibroMayorComponent {
+  private readonly api = inject(LibroMayorService);
+  private readonly planCuentasApi = inject(PlanCuentasService);
+  private readonly reportesApi = inject(ReportesService);
+  private readonly cdr = inject(ChangeDetectorRef);
+
+  readonly cuentas = signal<PlanCuenta[]>([]);
+  readonly centrosCosto = signal<string[]>([]);
+  readonly reporte = signal<LibroMayor | null>(null);
+  readonly cargando = signal(false);
+  readonly error = signal<string | null>(null);
+  readonly exportando = signal<'pdf' | 'xlsx' | null>(null);
+
+  cuentaId = '';
+  /** M10-1: etiqueta de la línea de apertura (misma regla que el PDF y el Excel). */
+  readonly etiquetaSaldoAnterior = etiquetaSaldoAnterior;
+  desde = primerDiaAnioISO();
+  hasta = hoyISO();
+  centroCosto = '';
+
+  readonly cuentasMovimiento = computed(() =>
+    this.cuentas().filter((c) => c.aceptaMovimiento !== false && c.activo),
+  );
+
+  constructor() {
+    this.cargarCuentas();
+    this.cargarCentrosCosto();
+  }
+
+  private cargarCuentas(): void {
+    this.planCuentasApi.listar().subscribe({
+      next: (cs) => this.cuentas.set(cs),
+      error: () => this.cuentas.set([]),
+    });
+  }
+
+  private cargarCentrosCosto(): void {
+    // El endpoint devuelve string[] directo desde /reportes/centros-costo
+    (this.reportesApi as any).centrosCosto?.().subscribe?.({
+      next: (cs: string[]) => this.centrosCosto.set(cs),
+      error: () => this.centrosCosto.set([]),
+    });
+  }
+
+  consultar(): void {
+    if (!this.cuentaId || !this.desde || !this.hasta) return;
+    this.cargando.set(true);
+    this.error.set(null);
+
+    const filtros: FiltrosLibroMayor = {
+      cuentaId: this.cuentaId,
+      desde: this.desde,
+      hasta: this.hasta,
+      centroCosto: this.centroCosto || null,
+    };
+
+    this.api.consultar(filtros).subscribe({
+      next: (r) => {
+        this.reporte.set(r);
+        this.cargando.set(false);
+        this.cdr.markForCheck();
+      },
+      error: (err: HttpErrorResponse) => {
+        this.error.set(this.mensaje(err, 'No se pudo generar el Libro Mayor'));
+        this.reporte.set(null);
+        this.cargando.set(false);
+        this.cdr.markForCheck();
+      },
+    });
+  }
+
+  exportar(formato: 'pdf' | 'xlsx'): void {
+    if (!this.cuentaId || !this.desde || !this.hasta) return;
+    this.exportando.set(formato);
+
+    const filtros: FiltrosLibroMayor = {
+      cuentaId: this.cuentaId,
+      desde: this.desde,
+      hasta: this.hasta,
+      centroCosto: this.centroCosto || null,
+    };
+
+    const obs$ = formato === 'pdf'
+      ? this.api.exportarPdf(filtros)
+      : this.api.exportarExcel(filtros);
+
+    obs$.subscribe({
+      next: (blob) => {
+        const ext = formato === 'pdf' ? 'pdf' : 'xlsx';
+        this.api.descargar(blob, `libro-mayor-${this.desde}_${this.hasta}.${ext}`);
+        this.exportando.set(null);
+      },
+      error: (err: HttpErrorResponse) => {
+        this.error.set(this.mensaje(err, 'No se pudo exportar el reporte'));
+        this.exportando.set(null);
+      },
+    });
+  }
+
+  formatearFecha(iso: string): string {
+    if (!iso) return '';
+    const [y, m, d] = iso.split('T')[0].split('-');
+    return `${d}/${m}/${y}`;
+  }
+
+  private mensaje(err: HttpErrorResponse, def: string): string {
+    if (err.status === 0) return 'Sin conexión con el servidor';
+    const m = err.error?.message;
+    return Array.isArray(m) ? m.join(', ') : (m ?? def);
+  }
+}

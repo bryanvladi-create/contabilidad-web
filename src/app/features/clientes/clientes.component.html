@@ -1,0 +1,388 @@
+<div class="max-w-6xl space-y-6">
+  <div class="flex items-end justify-between gap-4">
+    <div>
+      <h1 class="text-2xl font-semibold text-slate-900">Clientes</h1>
+      <p class="mt-1 text-sm text-slate-500">Personas o empresas a las que les facturás.</p>
+    </div>
+    <div>
+      <label class="mb-1 block text-xs font-medium text-slate-600">Ver</label>
+      <select
+        [value]="filtroActivos()"
+        (change)="filtroActivos.set($any($event.target).value)"
+        class="rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
+      >
+        <option value="activos">Solo activos</option>
+        <option value="inactivos">Solo inactivos</option>
+        <option value="todos">Todos</option>
+      </select>
+    </div>
+  </div>
+
+  @if (puedeCrear()) {
+    <form
+      [formGroup]="form"
+      (ngSubmit)="guardar()"
+      class="grid gap-4 rounded-xl border border-slate-200 bg-white p-5 shadow-sm md:grid-cols-6"
+    >
+      <div class="md:col-span-1">
+        <label class="mb-1 block text-xs font-medium text-slate-600">
+          Tipo <span class="text-red-500">*</span>
+        </label>
+        <select
+          formControlName="tipoIdentificacion"
+          class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+        >
+          @for (t of tipos; track t) {
+            <option [value]="t">{{ t }}</option>
+          }
+        </select>
+      </div>
+
+      <div class="md:col-span-2">
+        <label class="mb-1 block text-xs font-medium text-slate-600">
+          Identificación <span class="text-red-500">*</span>
+        </label>
+        <input
+          formControlName="identificacion"
+          placeholder="1790012345001"
+          (input)="onIdentificacionInput($event)"
+          class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+        />
+        @if (form.controls.identificacion.touched && form.controls.identificacion.invalid) {
+          <p class="mt-1 text-xs text-red-600">
+            @if (form.controls.identificacion.errors?.['required']) {
+              La identificación es obligatoria
+            } @else if (form.controls.identificacion.errors?.['formatoRuc']) {
+              El RUC debe tener 13 dígitos numéricos
+            } @else if (form.controls.identificacion.errors?.['formatoCedula']) {
+              La cédula debe tener 10 dígitos numéricos
+            } @else if (form.controls.identificacion.errors?.['formatoPasaporte']) {
+              El pasaporte debe tener 5 a 20 caracteres alfanuméricos
+            } @else if (form.controls.identificacion.errors?.['formatoConsumidorFinal']) {
+              Consumidor final debe ser 13 dígitos (ej: 9999999999999)
+            }
+          </p>
+        }
+      </div>
+
+      <div class="md:col-span-3">
+        <label class="mb-1 block text-xs font-medium text-slate-600">
+          {{ labelNombre }} <span class="text-red-500">*</span>
+        </label>
+        <input
+          formControlName="razonSocial"
+          [placeholder]="placeholderNombre"
+          class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm disabled:bg-slate-100 disabled:text-slate-500"
+        />
+      </div>
+
+      <div class="md:col-span-3">
+        <label class="mb-1 block text-xs font-medium text-slate-600">Dirección</label>
+        <input
+          formControlName="direccion"
+          class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+        />
+      </div>
+
+      <div class="md:col-span-1">
+        <label class="mb-1 block text-xs font-medium text-slate-600">
+          Teléfono <span class="text-red-500">*</span>
+        </label>
+        <input
+          formControlName="telefono"
+          inputmode="numeric"
+          (input)="onTelefonoInput($event)"
+          class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+        />
+        @if (form.controls.telefono.touched && form.controls.telefono.invalid) {
+          <p class="mt-1 text-xs text-red-600">
+            Teléfono obligatorio (6 a 13 dígitos, opcional + al inicio)
+          </p>
+        }
+      </div>
+
+      <div class="md:col-span-2">
+        <label class="mb-1 block text-xs font-medium text-slate-600">
+          Email <span class="text-red-500">*</span>
+        </label>
+        <input
+          formControlName="email"
+          class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+        />
+        @if (form.controls.email.touched && form.controls.email.invalid) {
+          <p class="mt-1 text-xs text-red-600">
+            Email obligatorio y con formato válido
+          </p>
+        }
+      </div>
+
+      <div class="flex items-center gap-3 md:col-span-6">
+        <button
+          type="submit"
+          [disabled]="guardando() || form.invalid"
+          class="rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-50"
+        >
+          {{ guardando() ? 'Guardando...' : 'Crear cliente' }}
+        </button>
+        @if (errorForm()) {
+          <span class="text-sm text-red-600">{{ errorForm() }}</span>
+        }
+        @if (exito()) {
+          <span class="text-sm text-green-600">{{ exito() }}</span>
+        }
+      </div>
+    </form>
+  }
+
+  <div class="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm">
+    @if (cargando()) {
+      <p class="p-5 text-sm text-slate-500">Cargando clientes...</p>
+    } @else if (errorCarga()) {
+      <p class="p-5 text-sm text-red-600">{{ errorCarga() }}</p>
+    } @else if (clientesFiltrados().length === 0) {
+      <p class="p-5 text-sm text-slate-500">No hay clientes para mostrar.</p>
+    } @else {
+      <table class="w-full text-left text-sm">
+        <thead class="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
+          <tr>
+            <th class="px-4 py-3">Identificación</th>
+            <th class="px-4 py-3">Razón social / Nombres</th>
+            <th class="px-4 py-3">Contacto</th>
+            <th class="px-4 py-3">Estado</th>
+            @if (puedeCrear()) {
+              <th class="px-4 py-3 text-right">Acciones</th>
+            }
+          </tr>
+        </thead>
+        <tbody>
+          @for (c of clientesFiltrados(); track c.id) {
+            <tr class="border-t border-slate-100" [class.opacity-60]="!c.activo">
+              <td class="px-4 py-2 font-mono text-slate-700">
+                <span class="text-[10px] uppercase text-slate-400">{{ c.tipoIdentificacion }}</span>
+                <div>{{ c.identificacion }}</div>
+              </td>
+              <td class="px-4 py-2 font-medium text-slate-800">{{ c.razonSocial }}</td>
+              <td class="px-4 py-2 text-slate-600">
+                @if (c.email) { <div>{{ c.email }}</div> }
+                @if (c.telefono) { <div class="text-xs text-slate-500">{{ c.telefono }}</div> }
+              </td>
+              <td class="px-4 py-2">
+                @if (c.activo) {
+                  <span class="rounded-full bg-emerald-100 px-2 py-0.5 text-xs text-emerald-800">
+                    Activo
+                  </span>
+                } @else {
+                  <span class="rounded-full bg-slate-200 px-2 py-0.5 text-xs text-slate-700">
+                    Inactivo
+                  </span>
+                }
+                @if (c.tieneAsientos) {
+                  <span class="ml-1 rounded-full bg-sky-100 px-2 py-0.5 text-xs text-sky-800">
+                    Con movimientos
+                  </span>
+                }
+              </td>
+              @if (puedeCrear()) {
+                <td class="px-4 py-2 text-right">
+                  <button
+                    type="button"
+                    (click)="abrirModalEditar(c)"
+                    class="rounded-lg border border-slate-300 px-2 py-1 text-xs text-slate-700 hover:bg-slate-50"
+                  >
+                    Editar
+                  </button>
+                  @if (!c.tieneAsientos) {
+                    <button
+                      type="button"
+                      (click)="abrirModalEliminar(c)"
+                      class="ml-1 rounded-lg border border-red-300 px-2 py-1 text-xs text-red-700 hover:bg-red-50"
+                    >
+                      Eliminar
+                    </button>
+                  }
+                </td>
+              }
+            </tr>
+          }
+        </tbody>
+      </table>
+    }
+  </div>
+</div>
+
+@if (modalEditar(); as cliente) {
+  <div class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
+    <div class="w-full max-w-lg rounded-xl bg-white p-6 shadow-2xl">
+      <h2 class="text-lg font-semibold text-slate-900">Editar cliente</h2>
+      <p class="mt-1 text-xs text-slate-500">
+        {{ cliente.tipoIdentificacion }} {{ cliente.identificacion }}
+      </p>
+
+      @if (cliente.tieneAsientos) {
+        <div class="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">
+          <strong>Atención:</strong> Este cliente tiene movimientos contables. Podés editarlo
+          pero no eliminarlo. Si ya no lo usás, marcalo como <em>inactivo</em>.
+        </div>
+      }
+
+      <form [formGroup]="formEdicion" (ngSubmit)="confirmarEdicion()" class="mt-4 space-y-3">
+        <div class="grid grid-cols-3 gap-3">
+          <div>
+            <label class="mb-1 block text-xs font-medium text-slate-600">
+              Tipo <span class="text-red-500">*</span>
+            </label>
+            <select
+              formControlName="tipoIdentificacion"
+              class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+            >
+              @for (t of tipos; track t) {
+                <option [value]="t">{{ t }}</option>
+              }
+            </select>
+          </div>
+          <div class="col-span-2">
+            <label class="mb-1 block text-xs font-medium text-slate-600">
+              Identificación <span class="text-red-500">*</span>
+            </label>
+            <input
+              formControlName="identificacion"
+              (input)="onIdentificacionInput($event)"
+              class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+            />
+            @if (formEdicion.controls.identificacion.touched && formEdicion.controls.identificacion.invalid) {
+              <p class="mt-1 text-xs text-red-600">
+                @if (formEdicion.controls.identificacion.errors?.['required']) {
+                  La identificación es obligatoria
+                } @else if (formEdicion.controls.identificacion.errors?.['formatoRuc']) {
+                  El RUC debe tener 13 dígitos numéricos
+                } @else if (formEdicion.controls.identificacion.errors?.['formatoCedula']) {
+                  La cédula debe tener 10 dígitos numéricos
+                } @else if (formEdicion.controls.identificacion.errors?.['formatoPasaporte']) {
+                  El pasaporte debe tener 5 a 20 caracteres alfanuméricos
+                } @else if (formEdicion.controls.identificacion.errors?.['formatoConsumidorFinal']) {
+                  Consumidor final debe ser 13 dígitos (ej: 9999999999999)
+                }
+              </p>
+            }
+          </div>
+        </div>
+
+        <div>
+          <label class="mb-1 block text-xs font-medium text-slate-600">
+            {{ labelNombreEdicion }} <span class="text-red-500">*</span>
+          </label>
+          <input
+            formControlName="razonSocial"
+            class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm disabled:bg-slate-100 disabled:text-slate-500"
+          />
+        </div>
+
+        <div>
+          <label class="mb-1 block text-xs font-medium text-slate-600">Dirección</label>
+          <input
+            formControlName="direccion"
+            class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+          />
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="mb-1 block text-xs font-medium text-slate-600">
+              Teléfono <span class="text-red-500">*</span>
+            </label>
+            <input
+              formControlName="telefono"
+              inputmode="numeric"
+              (input)="onTelefonoInput($event)"
+              class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+            />
+            @if (formEdicion.controls.telefono.touched && formEdicion.controls.telefono.invalid) {
+              <p class="mt-1 text-xs text-red-600">
+                Teléfono obligatorio (6 a 13 dígitos, opcional + al inicio)
+              </p>
+            }
+          </div>
+          <div>
+            <label class="mb-1 block text-xs font-medium text-slate-600">
+              Email <span class="text-red-500">*</span>
+            </label>
+            <input
+              formControlName="email"
+              class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+            />
+            @if (formEdicion.controls.email.touched && formEdicion.controls.email.invalid) {
+              <p class="mt-1 text-xs text-red-600">
+                Email obligatorio y con formato válido
+              </p>
+            }
+          </div>
+        </div>
+
+        <label class="flex items-center gap-2 text-sm text-slate-700">
+          <input type="checkbox" formControlName="activo" />
+          Cliente activo
+        </label>
+
+        @if (errorEdicion()) {
+          <p class="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800">{{ errorEdicion() }}</p>
+        }
+
+        <div class="flex justify-end gap-2 pt-3">
+          <button
+            type="button"
+            (click)="cerrarModalEditar()"
+            class="rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-700 hover:bg-slate-50"
+          >
+            Cancelar
+          </button>
+          <button
+            type="submit"
+            [disabled]="guardandoEdicion() || formEdicion.invalid"
+            class="rounded-lg bg-slate-900 px-3 py-2 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-50"
+          >
+            {{ guardandoEdicion() ? 'Guardando...' : 'Guardar cambios' }}
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+}
+
+@if (clienteAEliminar(); as cliente) {
+  <div class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
+    <div class="w-full max-w-md rounded-xl bg-white p-6 shadow-2xl">
+      <h2 class="text-lg font-semibold text-slate-900">Eliminar cliente</h2>
+      <p class="mt-2 text-sm text-slate-600">
+        ¿Confirmás que querés eliminar a
+        <strong>{{ cliente.razonSocial }}</strong> ({{ cliente.identificacion }})?
+      </p>
+      <p class="mt-2 text-xs text-slate-500">
+        Esta acción no se puede deshacer. Solo se puede eliminar un cliente que nunca
+        haya tenido movimientos contables.
+      </p>
+
+      @if (errorEliminar()) {
+        <p class="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800">{{ errorEliminar() }}</p>
+      }
+
+      <div class="mt-5 flex justify-end gap-2">
+        <button
+          type="button"
+          (click)="cerrarModalEliminar()"
+          [disabled]="eliminando()"
+          class="rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-700 hover:bg-slate-50"
+        >
+          Cancelar
+        </button>
+        <button
+          type="button"
+          (click)="ejecutarEliminar()"
+          [disabled]="eliminando()"
+          class="rounded-lg bg-red-600 px-3 py-2 text-sm font-medium text-white hover:bg-red-700 disabled:opacity-50"
+        >
+          {{ eliminando() ? 'Eliminando...' : 'Eliminar' }}
+        </button>
+      </div>
+    </div>
+  </div>
+}

@@ -1,0 +1,685 @@
+<div class="max-w-6xl space-y-6">
+
+  <!-- ============================================================
+       Header
+       ============================================================ -->
+  <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
+    <div>
+      <h1 class="text-xl font-semibold text-slate-900 sm:text-2xl">Usuarios</h1>
+      <p class="mt-1 text-sm text-slate-500">Personas con acceso a esta empresa y sus roles.</p>
+    </div>
+    @if (esAdmin()) {
+      <div class="flex flex-col gap-2 sm:flex-row">
+        <button
+          type="button"
+          (click)="abrirModal('crear')"
+          class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-700 hover:bg-slate-50 sm:w-auto"
+        >
+          + Crear usuario
+        </button>
+        <button
+          type="button"
+          (click)="abrirModal('vincular')"
+          class="w-full rounded-lg bg-slate-900 px-3 py-2 text-sm font-medium text-white hover:bg-slate-800 sm:w-auto"
+        >
+          + Vincular existente
+        </button>
+      </div>
+    }
+  </div>
+
+  @if (!esAdmin()) {
+    <p class="rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-800">
+      Solo el Dueño o el superadmin pueden gestionar usuarios de esta empresa.
+    </p>
+  }
+
+  @if (mensajeExito()) {
+    <p class="rounded-lg bg-green-50 px-4 py-3 text-sm text-green-800">{{ mensajeExito() }}</p>
+  }
+  @if (errorGeneral()) {
+    <p class="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-800">{{ errorGeneral() }}</p>
+  }
+
+  <!-- ============================================================
+       Vista desktop: tabla (≥ lg)
+       ============================================================ -->
+  <div class="hidden overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm lg:block">
+    @if (cargando()) {
+      <p class="p-5 text-sm text-slate-500">Cargando usuarios...</p>
+    } @else if (usuarios().length === 0) {
+      <p class="p-5 text-sm text-slate-500">No hay usuarios.</p>
+    } @else {
+      <table class="w-full text-left text-sm">
+        <thead class="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
+          <tr>
+            <th class="px-4 py-3">Nombre</th>
+            <th class="px-4 py-3">Rol</th>
+            <th class="px-4 py-3">Activo</th>
+            <th class="px-4 py-3">Permiso temporal</th>
+            <th class="px-4 py-3 text-right">Acciones</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (u of usuarios(); track u.usuarioId) {
+            <tr class="border-t border-slate-100">
+              <td class="px-4 py-3">
+                <div class="flex flex-wrap items-center gap-2">
+                  <span class="font-medium text-slate-800">{{ u.usuario.nombreCompleto }}</span>
+                  @if (u.usuario.esSuperadmin) {
+                    <span
+                      class="rounded-full bg-indigo-100 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-indigo-800"
+                      title="Superadmin del sistema. Solo otro Superadmin puede modificarlo."
+                    >
+                      Superadmin
+                    </span>
+                  }
+                  @if (u.rol === 'AUDITOR_EXTERNO') {
+                    @if (auth.esSuperadmin()) {
+                      <span
+                        class="rounded-full bg-indigo-100 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-indigo-800"
+                        title="Auditor Externo. Gestión sensible; toda modificación queda auditada."
+                      >
+                        Auditor Externo
+                      </span>
+                    } @else {
+                      <span
+                        class="rounded-full bg-purple-100 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-purple-800"
+                        title="Solo el Superadmin puede crear, modificar o revocar Auditores Externos."
+                      >
+                        🔒 Solo Superadmin
+                      </span>
+                    }
+                  }
+                </div>
+                <div class="text-xs text-slate-500">{{ u.usuario.email }}</div>
+              </td>
+              <td class="px-4 py-2">
+                @if (puedeGestionar(u)) {
+                  <select
+                    [ngModel]="u.rol"
+                    (ngModelChange)="cambiarRol(u, $event)"
+                    [disabled]="guardandoRol() === u.usuarioId"
+                    class="rounded-lg border border-slate-300 px-2 py-1 text-xs"
+                  >
+                    @for (r of rolesTodos; track r) {
+                      <option [value]="r">{{ etiquetaRol(r) }}</option>
+                    }
+                  </select>
+                } @else {
+                  <span class="text-xs font-medium text-slate-700">{{ etiquetaRol(u.rol) }}</span>
+                }
+              </td>
+              <td class="px-4 py-2">
+                @if (puedeGestionar(u)) {
+                  <label class="inline-flex cursor-pointer items-center gap-2 text-xs text-slate-700">
+                    <input
+                      type="checkbox"
+                      [checked]="u.activo"
+                      (change)="toggleActivo(u, $event)"
+                      [disabled]="guardandoRol() === u.usuarioId"
+                      class="h-4 w-4"
+                    />
+                    {{ u.activo ? 'Sí' : 'No' }}
+                  </label>
+                } @else {
+                  <span class="text-xs text-slate-600">{{ u.activo ? 'Sí' : 'No' }}</span>
+                }
+              </td>
+              <td class="px-4 py-2 text-xs">
+                @if (u.permisosExtra.vigente && u.permisosExtra.expiraEn) {
+                  <span class="inline-block rounded-full bg-amber-100 px-2 py-0.5 font-medium text-amber-800">
+                    Vigente · {{ minutosRestantes(u.permisosExtra.expiraEn) }} min
+                  </span>
+                } @else {
+                  <span class="text-slate-400">—</span>
+                }
+              </td>
+              <td class="px-4 py-2 text-right text-xs">
+                <div class="flex flex-wrap items-center justify-end gap-2">
+                  @if (u.usuario.esSuperadmin) {
+                    <span class="text-xs italic text-slate-400">
+                      Gestionado desde el panel de Superadmins
+                    </span>
+                  } @else if (!puedeGestionar(u)) {
+                    <span
+                      class="text-xs italic text-slate-500"
+                      title="Solo un Superadmin puede crear, modificar o revocar Auditores Externos."
+                    >
+                      🔒 Solo Superadmin puede gestionar
+                    </span>
+                  } @else {
+                    @if (esAdmin()) {
+                      <button
+                        type="button"
+                        (click)="abrirModalEditarNombre(u)"
+                        class="rounded-lg border border-slate-300 px-2 py-1 text-slate-600 hover:bg-slate-50"
+                        title="Editar el nombre del usuario (cambio global)"
+                      >
+                        Editar nombre
+                      </button>
+                      <button
+                        type="button"
+                        (click)="abrirModalReset(u)"
+                        class="rounded-lg border border-slate-300 px-2 py-1 text-slate-600 hover:bg-slate-50"
+                        title="Resetear contraseña"
+                      >
+                        Resetear pass
+                      </button>
+                    }
+                    @if (esAdmin() && (u.rol === 'AUDITOR' || u.rol === 'AUDITOR_INTERNO' || u.rol === 'AUDITOR_EXTERNO' || u.rol === 'LECTURA')) {
+                      @if (u.permisosExtra.vigente) {
+                        <button
+                          type="button"
+                          (click)="revocarPermiso(u)"
+                          [disabled]="guardandoPermiso() === u.usuarioId"
+                          class="rounded-lg border border-slate-300 px-2 py-1 text-slate-600 hover:bg-slate-50 disabled:opacity-50"
+                        >
+                          Revocar permiso
+                        </button>
+                      } @else {
+                        <button
+                          type="button"
+                          (click)="abrirModalPermiso(u)"
+                          class="rounded-lg border border-slate-300 px-2 py-1 text-slate-600 hover:bg-slate-50"
+                        >
+                          Otorgar permiso
+                        </button>
+                      }
+                    }
+                  }
+                </div>
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    }
+  </div>
+
+  <!-- ============================================================
+       Vista móvil/tablet: cards apiladas (< lg)
+       ============================================================ -->
+  <div class="space-y-3 lg:hidden">
+    @if (cargando()) {
+      <p class="rounded-xl border border-slate-200 bg-white p-5 text-sm text-slate-500 shadow-sm">
+        Cargando usuarios...
+      </p>
+    } @else if (usuarios().length === 0) {
+      <p class="rounded-xl border border-slate-200 bg-white p-5 text-sm text-slate-500 shadow-sm">
+        No hay usuarios.
+      </p>
+    } @else {
+      @for (u of usuarios(); track u.usuarioId) {
+        <div class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+          <div class="p-3">
+            <div class="flex items-start justify-between gap-2">
+              <div class="min-w-0 flex-1">
+                <p class="text-sm font-medium text-slate-800">{{ u.usuario.nombreCompleto }}</p>
+                <p class="mt-0.5 truncate text-xs text-slate-500">{{ u.usuario.email }}</p>
+              </div>
+            </div>
+
+            @if (u.usuario.esSuperadmin || u.rol === 'AUDITOR_EXTERNO') {
+              <div class="mt-2 flex flex-wrap items-center gap-1">
+                @if (u.usuario.esSuperadmin) {
+                  <span class="rounded-full bg-indigo-100 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-indigo-800">
+                    Superadmin
+                  </span>
+                }
+                @if (u.rol === 'AUDITOR_EXTERNO') {
+                  @if (auth.esSuperadmin()) {
+                    <span class="rounded-full bg-indigo-100 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-indigo-800">
+                      Auditor Externo
+                    </span>
+                  } @else {
+                    <span class="rounded-full bg-purple-100 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-purple-800">
+                      🔒 Solo Superadmin
+                    </span>
+                  }
+                }
+              </div>
+            }
+
+            <div class="mt-2 grid grid-cols-2 gap-2 text-xs">
+              <div class="flex flex-col gap-1 rounded-lg bg-slate-50 px-2 py-1.5">
+                <span class="text-slate-500">Rol</span>
+                @if (puedeGestionar(u)) {
+                  <select
+                    [ngModel]="u.rol"
+                    (ngModelChange)="cambiarRol(u, $event)"
+                    [disabled]="guardandoRol() === u.usuarioId"
+                    class="w-full rounded border border-slate-300 px-1.5 py-1 text-xs"
+                  >
+                    @for (r of rolesTodos; track r) {
+                      <option [value]="r">{{ etiquetaRol(r) }}</option>
+                    }
+                  </select>
+                } @else {
+                  <span class="font-medium text-slate-700">{{ etiquetaRol(u.rol) }}</span>
+                }
+              </div>
+              <div class="flex flex-col gap-1 rounded-lg bg-slate-50 px-2 py-1.5">
+                <span class="text-slate-500">Activo</span>
+                @if (puedeGestionar(u)) {
+                  <label class="inline-flex cursor-pointer items-center gap-2 text-xs text-slate-700">
+                    <input
+                      type="checkbox"
+                      [checked]="u.activo"
+                      (change)="toggleActivo(u, $event)"
+                      [disabled]="guardandoRol() === u.usuarioId"
+                      class="h-4 w-4"
+                    />
+                    {{ u.activo ? 'Sí' : 'No' }}
+                  </label>
+                } @else {
+                  <span class="text-slate-600">{{ u.activo ? 'Sí' : 'No' }}</span>
+                }
+              </div>
+            </div>
+
+            @if (u.permisosExtra.vigente && u.permisosExtra.expiraEn) {
+              <div class="mt-2 flex items-center justify-between rounded-lg bg-amber-50 px-2 py-1.5 text-xs">
+                <span class="text-amber-800">Permiso temporal</span>
+                <span class="font-medium text-amber-800">
+                  Vigente · {{ minutosRestantes(u.permisosExtra.expiraEn) }} min
+                </span>
+              </div>
+            }
+          </div>
+
+          <!-- Acciones -->
+          <div class="border-t border-slate-100 p-3">
+            @if (u.usuario.esSuperadmin) {
+              <p class="text-xs italic text-slate-400">
+                Gestionado desde el panel de Superadmins
+              </p>
+            } @else if (!puedeGestionar(u)) {
+              <p class="text-xs italic text-slate-500">
+                🔒 Solo Superadmin puede gestionar
+              </p>
+            } @else {
+              <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                @if (esAdmin()) {
+                  <button
+                    type="button"
+                    (click)="abrirModalEditarNombre(u)"
+                    class="rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-700 hover:bg-slate-50"
+                  >
+                    Editar nombre
+                  </button>
+                  <button
+                    type="button"
+                    (click)="abrirModalReset(u)"
+                    class="rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-700 hover:bg-slate-50"
+                  >
+                    Resetear pass
+                  </button>
+                }
+                @if (esAdmin() && (u.rol === 'AUDITOR' || u.rol === 'AUDITOR_INTERNO' || u.rol === 'AUDITOR_EXTERNO' || u.rol === 'LECTURA')) {
+                  @if (u.permisosExtra.vigente) {
+                    <button
+                      type="button"
+                      (click)="revocarPermiso(u)"
+                      [disabled]="guardandoPermiso() === u.usuarioId"
+                      class="rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-700 hover:bg-slate-50 disabled:opacity-50 sm:col-span-2"
+                    >
+                      Revocar permiso
+                    </button>
+                  } @else {
+                    <button
+                      type="button"
+                      (click)="abrirModalPermiso(u)"
+                      class="rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-700 hover:bg-slate-50 sm:col-span-2"
+                    >
+                      Otorgar permiso
+                    </button>
+                  }
+                }
+              </div>
+            }
+          </div>
+        </div>
+      }
+    }
+  </div>
+</div>
+
+<!-- ============================================================
+     MODAL: CREAR USUARIO
+     ============================================================ -->
+@if (modal().tipo === 'crear') {
+  <div class="fixed inset-0 z-50 flex items-stretch justify-center overflow-y-auto bg-slate-900/50 p-0 sm:items-center sm:p-4">
+    <div class="min-h-full w-full bg-white p-4 shadow-2xl sm:min-h-0 sm:max-w-md sm:rounded-xl sm:p-6">
+      <h2 class="text-lg font-semibold text-slate-900">Crear usuario nuevo</h2>
+      <p class="mt-1 text-xs text-slate-500">
+        Se crea una cuenta nueva con contraseña temporal. Falla si el email ya existe.
+      </p>
+
+      <div class="mt-4 space-y-3">
+        <div>
+          <label class="mb-1 block text-xs font-medium text-slate-600">Email</label>
+          <input
+            type="email"
+            [ngModel]="formCrear().email"
+            (ngModelChange)="actualizarFormCrear({ email: $event })"
+            placeholder="persona@empresa.com"
+            class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+          />
+        </div>
+        <div>
+          <label class="mb-1 block text-xs font-medium text-slate-600">Nombre completo</label>
+          <input
+            type="text"
+            [ngModel]="formCrear().nombreCompleto"
+            (ngModelChange)="actualizarFormCrear({ nombreCompleto: $event })"
+            placeholder="Juan Pérez"
+            class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+          />
+        </div>
+        <div>
+          <label class="mb-1 block text-xs font-medium text-slate-600">Contraseña temporal</label>
+          <input
+            type="text"
+            [ngModel]="formCrear().passwordTemporal"
+            (ngModelChange)="actualizarFormCrear({ passwordTemporal: $event })"
+            placeholder="Mínimo 8 caracteres"
+            class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+          />
+        </div>
+        <div>
+          <label class="mb-1 block text-xs font-medium text-slate-600">Rol en esta empresa</label>
+          <select
+            [ngModel]="formCrear().rol"
+            (ngModelChange)="actualizarFormCrear({ rol: $event })"
+            class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+          >
+            @for (r of rolesCreacion(); track r) {
+              <option [value]="r">{{ etiquetaRol(r) }}</option>
+            }
+          </select>
+          @if (rolCrearEsAuditorExterno()) {
+            <p class="mt-1 rounded-lg bg-amber-50 px-2 py-1 text-xs text-amber-800">
+              El Auditor Externo solo puede ser gestionado por el Superadmin
+              (desactivar, resetear contraseña, cambiar rol).
+            </p>
+          }
+        </div>
+      </div>
+
+      @if (errorModal()) {
+        <p class="mt-3 text-sm text-red-600">{{ errorModal() }}</p>
+      }
+
+      <div class="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+        <button
+          type="button"
+          (click)="cerrarModal()"
+          class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-700 hover:bg-slate-50 sm:w-auto"
+        >
+          Cancelar
+        </button>
+        <button
+          type="button"
+          (click)="confirmarCrear()"
+          [disabled]="!formCrearValido() || guardandoModal()"
+          class="w-full rounded-lg bg-slate-900 px-3 py-2 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-50 sm:w-auto"
+        >
+          {{ guardandoModal() ? 'Creando...' : 'Crear usuario' }}
+        </button>
+      </div>
+    </div>
+  </div>
+}
+
+<!-- ============================================================
+     MODAL: VINCULAR
+     ============================================================ -->
+@if (modal().tipo === 'vincular') {
+  <div class="fixed inset-0 z-50 flex items-stretch justify-center overflow-y-auto bg-slate-900/50 p-0 sm:items-center sm:p-4">
+    <div class="min-h-full w-full bg-white p-4 shadow-2xl sm:min-h-0 sm:max-w-md sm:rounded-xl sm:p-6">
+      <h2 class="text-lg font-semibold text-slate-900">Vincular usuario existente</h2>
+      <p class="mt-1 text-xs text-slate-500">
+        Buscá por nombre o email. Solo aparecen usuarios que comparten alguna empresa con vos.
+      </p>
+
+      <div class="mt-4 space-y-3">
+        <div class="relative">
+          <label class="mb-1 block text-xs font-medium text-slate-600">Buscar usuario</label>
+          <input
+            type="text"
+            [ngModel]="textoBusqueda()"
+            (ngModelChange)="onBuscar($event)"
+            placeholder="Escribí al menos 2 letras..."
+            class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+          />
+
+          @if (buscando()) {
+            <p class="mt-1 text-xs text-slate-500">Buscando...</p>
+          } @else if (candidatos().length > 0 && !usuarioSeleccionado()) {
+            <ul class="mt-1 max-h-60 w-full overflow-auto rounded-lg border border-slate-200 bg-white shadow-sm sm:absolute sm:z-10 sm:shadow-lg">
+              @for (c of candidatos(); track c.id) {
+                <li (click)="seleccionarCandidato(c)" class="cursor-pointer px-3 py-2 text-sm hover:bg-slate-50">
+                  <div class="font-medium text-slate-800">{{ c.nombreCompleto }}</div>
+                  <div class="text-xs text-slate-500">{{ c.email }}</div>
+                </li>
+              }
+            </ul>
+          } @else if (textoBusqueda().length >= 2 && !buscando() && candidatos().length === 0 && !usuarioSeleccionado()) {
+            <p class="mt-1 text-xs text-slate-500">
+              No se encontraron usuarios. Usá "Crear usuario" si querés darlo de alta.
+            </p>
+          }
+        </div>
+
+        @if (usuarioSeleccionado(); as sel) {
+          <div class="rounded-lg border border-green-200 bg-green-50 p-3">
+            <p class="text-xs font-medium text-green-800">Seleccionado:</p>
+            <p class="text-sm font-medium text-slate-800">{{ sel.nombreCompleto }}</p>
+            <p class="text-xs text-slate-600">{{ sel.email }}</p>
+            <button type="button" (click)="limpiarSeleccion()" class="mt-1 text-xs text-green-700 underline">
+              Cambiar selección
+            </button>
+          </div>
+        }
+
+        <div>
+          <label class="mb-1 block text-xs font-medium text-slate-600">Rol en esta empresa</label>
+          <select
+            [ngModel]="formVincular().rol"
+            (ngModelChange)="actualizarFormVincular({ rol: $event })"
+            class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+          >
+            @for (r of rolesCreacion(); track r) {
+              <option [value]="r">{{ etiquetaRol(r) }}</option>
+            }
+          </select>
+          @if (rolVincularEsAuditorExterno()) {
+            <p class="mt-1 rounded-lg bg-amber-50 px-2 py-1 text-xs text-amber-800">
+              El Auditor Externo solo puede ser gestionado por el Superadmin.
+            </p>
+          }
+        </div>
+      </div>
+
+      @if (errorModal()) {
+        <p class="mt-3 text-sm text-red-600">{{ errorModal() }}</p>
+      }
+
+      <div class="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+        <button
+          type="button"
+          (click)="cerrarModal()"
+          class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-700 hover:bg-slate-50 sm:w-auto"
+        >
+          Cancelar
+        </button>
+        <button
+          type="button"
+          (click)="confirmarVincular()"
+          [disabled]="!usuarioSeleccionado() || guardandoModal()"
+          class="w-full rounded-lg bg-slate-900 px-3 py-2 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-50 sm:w-auto"
+        >
+          {{ guardandoModal() ? 'Vinculando...' : 'Vincular' }}
+        </button>
+      </div>
+    </div>
+  </div>
+}
+
+<!-- ============================================================
+     MODAL: PERMISO TEMPORAL
+     ============================================================ -->
+@if (modal().tipo === 'permiso') {
+  @let u = usuarioDelModal();
+  <div class="fixed inset-0 z-50 flex items-stretch justify-center overflow-y-auto bg-slate-900/50 p-0 sm:items-center sm:p-4">
+    <div class="min-h-full w-full bg-white p-4 shadow-2xl sm:min-h-0 sm:max-w-md sm:rounded-xl sm:p-6">
+      <h2 class="text-lg font-semibold text-slate-900">Otorgar permiso de edición</h2>
+      <p class="mt-1 text-xs text-slate-500">
+        El usuario <strong>{{ u?.usuario?.nombreCompleto }}</strong> podrá editar como un Contador
+        durante el tiempo seleccionado. Al expirar, vuelve automáticamente a {{ etiquetaRol(u?.rol) }}.
+      </p>
+
+      <div class="mt-4">
+        <label class="mb-1 block text-xs font-medium text-slate-600">Duración</label>
+        <select
+          [ngModel]="duracionPermiso()"
+          (ngModelChange)="duracionPermiso.set($event)"
+          class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+        >
+          <option [ngValue]="15">15 minutos</option>
+          <option [ngValue]="30">30 minutos</option>
+          <option [ngValue]="60">1 hora</option>
+        </select>
+      </div>
+
+      @if (errorModal()) {
+        <p class="mt-3 text-sm text-red-600">{{ errorModal() }}</p>
+      }
+
+      <div class="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+        <button
+          type="button"
+          (click)="cerrarModal()"
+          class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-700 hover:bg-slate-50 sm:w-auto"
+        >
+          Cancelar
+        </button>
+        <button
+          type="button"
+          (click)="confirmarPermiso()"
+          [disabled]="guardandoModal()"
+          class="w-full rounded-lg bg-amber-600 px-3 py-2 text-sm font-medium text-white hover:bg-amber-700 disabled:opacity-50 sm:w-auto"
+        >
+          {{ guardandoModal() ? 'Activando...' : 'Activar permiso' }}
+        </button>
+      </div>
+    </div>
+  </div>
+}
+
+<!-- ============================================================
+     MODAL: RESET PASSWORD
+     ============================================================ -->
+@if (modal().tipo === 'reset') {
+  @let u = usuarioDelModal();
+  <div class="fixed inset-0 z-50 flex items-stretch justify-center overflow-y-auto bg-slate-900/50 p-0 sm:items-center sm:p-4">
+    <div class="min-h-full w-full bg-white p-4 shadow-2xl sm:min-h-0 sm:max-w-md sm:rounded-xl sm:p-6">
+      <h2 class="text-lg font-semibold text-slate-900">Resetear contraseña</h2>
+      <p class="mt-1 text-xs text-slate-500">
+        Le vas a asignar una contraseña temporal a <strong>{{ u?.usuario?.nombreCompleto }}</strong>.
+        El usuario debería cambiarla después de entrar.
+      </p>
+
+      <div class="mt-4 space-y-3">
+        <div>
+          <label class="mb-1 block text-xs font-medium text-slate-600">Nueva contraseña temporal</label>
+          <input
+            type="text"
+            [ngModel]="passwordReset()"
+            (ngModelChange)="passwordReset.set($event)"
+            placeholder="Mínimo 8 caracteres"
+            class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+          />
+        </div>
+      </div>
+
+      @if (errorModal()) {
+        <p class="mt-3 text-sm text-red-600">{{ errorModal() }}</p>
+      }
+
+      <div class="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+        <button
+          type="button"
+          (click)="cerrarModal()"
+          class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-700 hover:bg-slate-50 sm:w-auto"
+        >
+          Cancelar
+        </button>
+        <button
+          type="button"
+          (click)="confirmarReset()"
+          [disabled]="!passwordTemporalValida(passwordReset()) || guardandoModal()"
+          class="w-full rounded-lg bg-red-600 px-3 py-2 text-sm font-medium text-white hover:bg-red-700 disabled:opacity-50 sm:w-auto"
+        >
+          {{ guardandoModal() ? 'Reseteando...' : 'Resetear contraseña' }}
+        </button>
+      </div>
+    </div>
+  </div>
+}
+
+<!-- ============================================================
+     MODAL: EDITAR NOMBRE
+     ============================================================ -->
+@if (modal().tipo === 'editarNombre') {
+  @let u = usuarioDelModal();
+  <div class="fixed inset-0 z-50 flex items-stretch justify-center overflow-y-auto bg-slate-900/50 p-0 sm:items-center sm:p-4">
+    <div class="min-h-full w-full bg-white p-4 shadow-2xl sm:min-h-0 sm:max-w-md sm:rounded-xl sm:p-6">
+      <h2 class="text-lg font-semibold text-slate-900">Editar nombre de usuario</h2>
+      <p class="mt-1 text-xs text-slate-500">
+        Usuario: <strong class="break-all">{{ u?.usuario?.email }}</strong>
+      </p>
+
+      <div class="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">
+        <strong>Atención:</strong> Este cambio es <strong>GLOBAL</strong>. El nombre se actualizará
+        en todas las empresas donde este usuario tenga acceso.
+      </div>
+
+      <div class="mt-4 space-y-3">
+        <div>
+          <label class="mb-1 block text-xs font-medium text-slate-600">Nombre completo</label>
+          <input
+            type="text"
+            [ngModel]="nombreEdicion()"
+            (ngModelChange)="nombreEdicion.set($event)"
+            placeholder="Juan Pérez"
+            class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+          />
+        </div>
+      </div>
+
+      @if (errorModal()) {
+        <p class="mt-3 text-sm text-red-600">{{ errorModal() }}</p>
+      }
+
+      <div class="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+        <button
+          type="button"
+          (click)="cerrarModal()"
+          class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-700 hover:bg-slate-50 sm:w-auto"
+        >
+          Cancelar
+        </button>
+        <button
+          type="button"
+          (click)="confirmarEditarNombre()"
+          [disabled]="!formEditarNombreValido() || guardandoModal()"
+          class="w-full rounded-lg bg-slate-900 px-3 py-2 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-50 sm:w-auto"
+        >
+          {{ guardandoModal() ? 'Guardando...' : 'Guardar cambios' }}
+        </button>
+      </div>
+    </div>
+  </div>
+}

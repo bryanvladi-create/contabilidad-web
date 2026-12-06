@@ -1,0 +1,1023 @@
+<div class="space-y-6">
+
+  <!-- ============================================================
+       Header
+       ============================================================ -->
+  <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
+    <div>
+      <h1 class="text-xl font-semibold text-slate-900 sm:text-2xl">Libro diario</h1>
+      <p class="mt-1 text-sm text-slate-500">Asientos contables por partida doble.</p>
+    </div>
+    <div class="flex flex-col gap-2 sm:flex-row">
+      <button type="button" id="btn-libro-diario-pdf" (click)="exportarPdf()" [disabled]="exportando()"
+        class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-700 hover:bg-slate-50 disabled:opacity-50 sm:w-auto">
+        {{ exportando() ? 'Exportando...' : 'Exportar PDF' }}
+      </button>
+      <button type="button" (click)="exportarExcel()" [disabled]="exportando()"
+        class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-700 hover:bg-slate-50 disabled:opacity-50 sm:w-auto">
+        {{ exportando() ? 'Exportando...' : 'Exportar Excel' }}
+      </button>
+    </div>
+  </div>
+
+  <!-- ============================================================
+       Form de creación
+       ============================================================ -->
+  @if (puedeCrear()) {
+  @if (prefillBanco(); as pb) {
+    <div class="flex flex-col gap-2 rounded-xl border border-sky-200 bg-sky-50 p-3 text-sm text-sky-900 sm:flex-row sm:items-center sm:justify-between" data-testid="aviso-prefill-banco" role="status">
+      <span>
+        Asiento iniciado desde un movimiento del banco ({{ pb.tipo === 'CREDITO' ? 'entrada' : 'salida' }} de {{ pb.monto.toFixed(2) }}).
+        Elige la cuenta de contrapartida y revisa los datos: se registra con origen «Conciliación bancaria» solo cuando lo confirmes.
+      </span>
+      <button type="button" (click)="descartarPrefillBanco()" class="rounded-lg border border-sky-300 px-3 py-1 text-xs hover:bg-sky-100">Descartar</button>
+    </div>
+  }
+  <form [formGroup]="form" (ngSubmit)="guardar()"
+    class="space-y-4 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+    <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-4">
+      <div class="lg:col-span-1">
+        <label class="mb-1 block text-xs font-medium text-slate-600">Fecha</label>
+        <input type="date" formControlName="fecha" (input)="recalcular()" (change)="recalcular()"
+          class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+      </div>
+      <div class="sm:col-span-2 lg:col-span-3">
+        <label class="mb-1 block text-xs font-medium text-slate-600">
+          Glosa
+          <span class="text-red-500">*</span>
+        </label>
+        <input formControlName="glosa" (input)="recalcular()" (change)="recalcular()"
+          placeholder="Compra de suministros de oficina"
+          class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+      </div>
+    </div>
+
+    <div class="max-w-md">
+      <label for="crear-operacion-asiento" class="mb-1 block text-xs font-medium text-slate-600">Operación</label>
+      <select id="crear-operacion-asiento" formControlName="tipoOperacion" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+        <option value="">- Sin clasificación -</option>
+        <option value="VENTA">Venta</option>
+        <option value="COMPRA">Compra</option>
+        <option value="OTRO">Otra operación</option>
+      </select>
+      <p class="mt-1 text-xs text-slate-500">Clasificación opcional de la operación.</p>
+    </div>
+
+    <div class="space-y-2">
+      <!-- Encabezado de columnas: solo sm+ -->
+      <div class="hidden grid-cols-12 gap-2 text-xs font-medium uppercase tracking-wide text-slate-500 sm:grid">
+        <div class="col-span-5">Cuenta</div>
+        <div class="col-span-3 text-right">Debe</div>
+        <div class="col-span-3 text-right">Haber</div>
+        <div class="col-span-1"></div>
+      </div>
+
+      <div formArrayName="lineas" class="space-y-3">
+        @for (linea of lineas.controls; track linea; let i = $index) {
+        <div [formGroupName]="i" class="space-y-3 rounded-lg border border-slate-100 bg-slate-50/40 p-3 sm:space-y-2 sm:p-2">
+
+          <!-- Fila 1: Cuenta + Debe + Haber + Quitar -->
+          <div class="grid grid-cols-2 gap-2 sm:grid-cols-12 sm:items-center">
+            <div class="col-span-2 sm:col-span-5">
+              <label class="mb-1 block text-xs text-slate-500 sm:hidden">Cuenta</label>
+              <select formControlName="cuentaId" (change)="recalcular()"
+                class="w-full rounded-lg border border-slate-300 px-2 py-2 text-sm sm:py-1.5">
+                <option value="">- Selecciona cuenta -</option>
+                @for (c of cuentasMovimiento(); track c.id) {
+                <option [value]="c.id">{{ c.codigo }} - {{ c.nombre }}</option>
+                }
+              </select>
+            </div>
+            <div class="col-span-1 sm:col-span-3">
+              <label class="mb-1 block text-xs text-slate-500 sm:hidden">Debe</label>
+              <input type="number" min="0" step="0.01" formControlName="debe" (focus)="seleccionarTodo($event)"
+                (input)="recalcular()" (change)="recalcular()"
+                class="w-full rounded-lg border border-slate-300 px-2 py-2 text-right text-sm sm:py-1.5" />
+            </div>
+            <div class="col-span-1 sm:col-span-3">
+              <label class="mb-1 block text-xs text-slate-500 sm:hidden">Haber</label>
+              <input type="number" min="0" step="0.01" formControlName="haber" (focus)="seleccionarTodo($event)"
+                (input)="recalcular()" (change)="recalcular()"
+                class="w-full rounded-lg border border-slate-300 px-2 py-2 text-right text-sm sm:py-1.5" />
+            </div>
+            <div class="col-span-2 sm:col-span-1">
+              <button type="button" (click)="quitarLinea(i)" [disabled]="lineas.length <= 2"
+                class="w-full rounded-lg border border-slate-300 px-2 py-2 text-sm text-slate-600 hover:bg-slate-50 disabled:opacity-40 sm:py-1.5"
+                title="Quitar linea">
+                Quitar línea
+              </button>
+            </div>
+          </div>
+
+          <!-- Fila 2: Detalle + Tercero -->
+          <div class="grid grid-cols-1 gap-2 sm:grid-cols-12 sm:items-center">
+            <div class="sm:col-span-6">
+              <label class="mb-1 block text-xs text-slate-500 sm:hidden">Detalle (opcional)</label>
+              <input type="text" formControlName="detalle" placeholder="Detalle (opcional)"
+                class="w-full rounded-lg border border-slate-300 px-2 py-2 text-sm sm:py-1.5" />
+            </div>
+            <div class="sm:col-span-6">
+              <label class="mb-1 block text-xs text-slate-500 sm:hidden">Tercero (opcional)</label>
+              <app-tercero-picker [terceros]="terceros()" [seleccionadoId]="clienteProveedorIdDeLinea(i)"
+                (seleccionChange)="onTerceroChangeCrear(i, $event)" />
+            </div>
+          </div>
+        </div>
+        @if (errorLinea(i); as err) {
+        <p class="pl-1 text-xs text-red-600">{{ err }}</p>
+        }
+        }
+      </div>
+
+      <button type="button" (click)="agregarLinea()"
+        class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-700 hover:bg-slate-50 sm:w-auto sm:py-1.5">
+        + Agregar linea
+      </button>
+    </div>
+
+    <!-- Totales y botones -->
+    <div class="flex flex-col gap-3 border-t border-slate-200 pt-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+      <div class="flex flex-wrap items-center gap-3 text-sm sm:gap-6">
+        <span class="text-slate-600">
+          Debe: <span class="font-mono font-medium">{{ totales().debe.toFixed(2) }}</span>
+        </span>
+        <span class="text-slate-600">
+          Haber: <span class="font-mono font-medium">{{ totales().haber.toFixed(2) }}</span>
+        </span>
+        @if (totales().debeCentavos === 0 && totales().haberCentavos === 0) {
+        <span class="text-slate-400">Sin montos todavia</span>
+        } @else if (!totales().cuadra) {
+        <span class="font-medium text-red-600">
+          Diferencia: {{ totales().diferencia.toFixed(2) }}
+        </span>
+        } @else {
+        <span class="font-medium text-green-600">Cuadra OK</span>
+        }
+      </div>
+
+      <div class="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:gap-3">
+        @if (errorForm()) {
+        <span class="text-sm text-red-600">{{ errorForm() }}</span>
+        }
+        @if (exito()) {
+        <span class="text-sm text-green-600">{{ exito() }}</span>
+        }
+        <button type="button" (click)="guardarComoBorrador()"
+          [disabled]="guardando() || guardandoBorrador() || !puedeGuardar()"
+          class="w-full rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50 sm:w-auto"
+          title="Guardar sin confirmar. No impacta en libros. Podés editarlo o confirmarlo después.">
+          {{ guardandoBorrador() ? 'Guardando...' : 'Guardar borrador' }}
+        </button>
+        <button type="submit"
+          [disabled]="guardando() || guardandoBorrador() || !puedeGuardar()"
+          class="w-full rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-50 sm:w-auto"
+          title="Crear y confirmar el asiento. Impacta en libros.">
+          {{ guardando() ? 'Guardando...' : 'Crear y confirmar' }}
+        </button>
+      </div>
+    </div>
+  </form>
+  }
+
+  <!-- ============================================================
+       Filtro de fechas
+       ============================================================ -->
+  <div class="flex flex-col gap-2 rounded-xl border border-slate-200 bg-white p-3 shadow-sm sm:flex-row sm:flex-wrap sm:items-center sm:gap-3">
+    <label class="flex items-center gap-2 text-sm text-slate-600">
+      <span class="w-12 shrink-0 sm:w-auto">Desde</span>
+      <input type="date" [value]="fechaDesde() ?? ''" (change)="onFechaDesdeChange($event)"
+        class="min-w-0 flex-1 rounded-lg border border-slate-300 px-2 py-1.5 text-sm sm:flex-none" />
+    </label>
+    <label class="flex items-center gap-2 text-sm text-slate-600">
+      <span class="w-12 shrink-0 sm:w-auto">Hasta</span>
+      <input type="date" [value]="fechaHasta() ?? ''" (change)="onFechaHastaChange($event)"
+        class="min-w-0 flex-1 rounded-lg border border-slate-300 px-2 py-1.5 text-sm sm:flex-none" />
+    </label>
+    @if (hayFiltroFecha()) {
+    <button type="button" (click)="limpiarFiltros()"
+      class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-700 hover:bg-slate-50 sm:w-auto sm:py-1.5">
+      Limpiar filtros de fecha
+    </button>
+    }
+  </div>
+
+  <!-- ============================================================
+       Filtros adicionales (histórico + revisión)
+       ============================================================ -->
+  <div class="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+    <div class="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:gap-4">
+      <label class="inline-flex cursor-pointer items-center gap-2 text-sm text-slate-600">
+        <input type="checkbox" [checked]="mostrarHistorico()"
+          (change)="mostrarHistorico.set($any($event.target).checked)"
+          class="h-4 w-4 rounded border-slate-300 text-slate-900 focus:ring-slate-500" />
+        Mostrar histórico (incluye anulados y anulaciones)
+      </label>
+
+      <label class="flex items-center gap-2 text-sm text-slate-600">
+        <span>Revisión:</span>
+        <select [value]="filtroRevisado()" (change)="onFiltroRevisadoChange($event)"
+          class="flex-1 rounded-lg border border-slate-300 px-2 py-1.5 text-sm sm:flex-none">
+          <option value="todos">Todos</option>
+          <option value="no-revisados">No revisados</option>
+          <option value="revisados">Revisados</option>
+        </select>
+      </label>
+    </div>
+    <p class="text-xs text-slate-500">
+      {{ asientosFiltrados().length }} de {{ asientos().length }} asientos
+    </p>
+  </div>
+
+  @if (errorNotas()) {
+  <div class="rounded-lg bg-red-50 p-3 text-sm text-red-800">
+    {{ errorNotas() }}
+    <button type="button" class="ml-2 underline" (click)="errorNotas.set(null)">cerrar</button>
+  </div>
+  }
+
+  <!-- ============================================================
+       Template reutilizable del bloque expandido (detalles + auditoría)
+       Usado tanto por la tabla de desktop como por las cards de móvil.
+       ============================================================ -->
+  <ng-template #contenidoExpandido let-a>
+    <!-- Detalles: tabla en md+, lista en móvil -->
+    <div class="hidden md:block">
+      <table class="w-full text-xs">
+        <thead class="text-slate-500">
+          <tr>
+            <th class="py-1 text-left">Cuenta</th>
+            <th class="py-1 text-left">Detalle</th>
+            <th class="py-1 text-left">Tercero</th>
+            <th class="py-1 text-right">Debe</th>
+            <th class="py-1 text-right">Haber</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (d of a.asientoDetalles ?? []; track d.id ?? $index) {
+          <tr>
+            <td class="py-1 text-slate-700">{{ nombreCuenta(d) }}</td>
+            <td class="py-1 text-slate-600">{{ d.detalle ?? '-' }}</td>
+            <td class="py-1 text-slate-600">
+              @if (d.cliente) {
+              <span
+                class="mr-1 inline-block rounded bg-sky-100 px-1.5 py-0.5 text-[10px] font-medium text-sky-800">CLI</span>
+              {{ d.cliente.razonSocial }}
+              <span class="text-slate-400">{{ d.cliente.identificacion }}</span>
+              } @else if (d.proveedor) {
+              <span
+                class="mr-1 inline-block rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-800">PROV</span>
+              {{ d.proveedor.razonSocial }}
+              <span class="text-slate-400">{{ d.proveedor.identificacion }}</span>
+              } @else {
+              <span class="text-slate-400">-</span>
+              }
+            </td>
+            <td class="py-1 text-right font-mono text-slate-700">
+              {{ monto(d.debe) }}
+            </td>
+            <td class="py-1 text-right font-mono text-slate-700">
+              {{ monto(d.haber) }}
+            </td>
+          </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+
+    <div class="space-y-2 md:hidden">
+      @for (d of a.asientoDetalles ?? []; track d.id ?? $index) {
+      <div class="rounded-lg border border-slate-200 bg-white p-3">
+        <p class="text-sm font-medium text-slate-800">{{ nombreCuenta(d) }}</p>
+        @if (d.detalle) {
+        <p class="mt-1 text-xs text-slate-600">{{ d.detalle }}</p>
+        }
+        @if (d.cliente) {
+        <p class="mt-1 text-xs text-slate-600">
+          <span
+            class="mr-1 inline-block rounded bg-sky-100 px-1.5 py-0.5 text-[10px] font-medium text-sky-800">CLI</span>
+          {{ d.cliente.razonSocial }}
+          <span class="text-slate-400">{{ d.cliente.identificacion }}</span>
+        </p>
+        } @else if (d.proveedor) {
+        <p class="mt-1 text-xs text-slate-600">
+          <span
+            class="mr-1 inline-block rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-800">PROV</span>
+          {{ d.proveedor.razonSocial }}
+          <span class="text-slate-400">{{ d.proveedor.identificacion }}</span>
+        </p>
+        }
+        <div class="mt-2 flex flex-wrap gap-3 font-mono text-xs text-slate-700">
+          @if (montoPositivo(d.debe)) {
+          <span>Debe: {{ monto(d.debe) }}</span>
+          }
+          @if (montoPositivo(d.haber)) {
+          <span>Haber: {{ monto(d.haber) }}</span>
+          }
+        </div>
+      </div>
+      }
+    </div>
+
+    @if (a.estado === 'ANULADO' && a.motivoAnulacion) {
+    <p class="mt-2 rounded bg-red-50 px-3 py-2 text-xs text-red-800">
+      <strong>Motivo de anulacion:</strong> {{ a.motivoAnulacion }}
+    </p>
+    }
+
+    <!-- =====================================================
+         FASE 5b — Auditoría avanzada
+         ===================================================== -->
+    <div class="mt-4 rounded-lg border border-slate-200 bg-white p-3">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <h3 class="text-xs font-semibold uppercase tracking-wide text-slate-600">
+          Auditoría
+        </h3>
+        @if (puedeEscribirNotas()) {
+        <button type="button" (click)="toggleRevisado(a)" [disabled]="marcardoRevisado() === a.id"
+          class="rounded-lg border px-2 py-1 text-xs disabled:opacity-50"
+          [class.border-emerald-300]="!a.revisado" [class.bg-emerald-50]="!a.revisado"
+          [class.text-emerald-800]="!a.revisado" [class.border-slate-300]="a.revisado"
+          [class.text-slate-700]="a.revisado" [class.hover:bg-slate-50]="a.revisado">
+          {{ marcardoRevisado() === a.id ? 'Procesando...' : (a.revisado ? 'Desmarcar revisado' : '✓ Marcar como revisado') }}
+        </button>
+        }
+      </div>
+
+      @if (a.revisado && a.revisadoPor) {
+      <p class="mt-2 text-xs text-emerald-700">
+        <strong>✅ Revisado</strong> por {{ a.revisadoPor.nombreCompleto }}
+        @if (a.revisadoEn) {
+        <span class="text-emerald-600">— {{ fechaHora(a.revisadoEn) }}</span>
+        }
+      </p>
+      }
+
+      <div class="mt-3 space-y-2">
+        <p class="text-xs font-medium text-slate-500">
+          Notas del auditor
+          @if (a.totalNotas > 0) {
+          <span>({{ a.totalNotas }})</span>
+          }
+        </p>
+
+        @if (notasEstanCargando(a.id)) {
+        <p class="text-xs text-slate-500">Cargando notas...</p>
+        } @else if (notasDeAsiento(a.id).length === 0) {
+        <p class="text-xs italic text-slate-400">Sin notas todavía.</p>
+        } @else {
+        <ul class="space-y-2">
+          @for (n of notasDeAsiento(a.id); track n.id) {
+          <li class="rounded-lg bg-slate-50 px-3 py-2">
+            <p class="text-xs text-slate-800 whitespace-pre-wrap">{{ n.contenido }}</p>
+            <p class="mt-1 text-[10px] text-slate-500">
+              {{ n.usuario.nombreCompleto }} — {{ fechaHora(n.creadoEn) }}
+            </p>
+          </li>
+          }
+        </ul>
+        }
+      </div>
+
+      @if (puedeEscribirNotas()) {
+      <div class="mt-3 space-y-2">
+        <textarea [value]="textoNota(a.id)" (input)="onNotaInput(a.id, $event)" rows="2"
+          placeholder="Escribí una nota de auditoría (queda registrada con tu nombre y la fecha, no se puede editar ni borrar)..."
+          maxlength="2000" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"></textarea>
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-[10px] text-slate-400">
+            {{ textoNota(a.id).length }} / 2000
+          </span>
+          <button type="button" (click)="agregarNota(a.id)" [disabled]="!puedeGuardarNota(a.id)"
+            class="rounded-lg bg-slate-900 px-3 py-1.5 text-xs text-white hover:bg-slate-800 disabled:opacity-50">
+            {{ guardandoNota() === a.id ? 'Guardando...' : 'Agregar nota' }}
+          </button>
+        </div>
+      </div>
+      }
+    </div>
+  </ng-template>
+
+  <!-- ============================================================
+       Lista: tabla en md+ / cards en móvil
+       ============================================================ -->
+
+  <!-- Vista desktop (md+) -->
+  <div class="hidden overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm md:block">
+    @if (cargando()) {
+    <p class="p-5 text-sm text-slate-500">Cargando asientos...</p>
+    } @else if (errorCarga()) {
+    <p class="p-5 text-sm text-red-600">{{ errorCarga() }}</p>
+    } @else if (asientos().length === 0) {
+    <p class="p-5 text-sm text-slate-500">Todavia no hay asientos.</p>
+    } @else if (asientosFiltrados().length === 0) {
+    <p class="p-5 text-sm text-slate-500">
+      No hay asientos que coincidan con los filtros aplicados.
+    </p>
+    } @else {
+    <table class="w-full text-left text-sm">
+      <thead class="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
+        <tr>
+          <th class="px-4 py-3">#</th>
+          <th class="px-4 py-3">Fecha</th>
+          <th class="px-4 py-3">Glosa</th>
+          <th class="px-4 py-3 text-right">Debe</th>
+          <th class="px-4 py-3 text-right">Haber</th>
+          <th class="px-4 py-3">Origen</th>
+          <th class="px-4 py-3">Estado</th>
+          <th class="px-4 py-3 text-right">Acciones</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (a of asientosFiltrados(); track a.id) {
+        <tr class="border-t border-slate-100" [class.opacity-60]="a.estado === 'ANULADO'"
+          [class.bg-slate-50]="a.origen === 'REVERSION'">
+          <td class="px-4 py-2 font-mono text-slate-700 cursor-pointer" (click)="toggleExpandir(a.id)">{{ a.numero }}
+          </td>
+          <td class="px-4 py-2 text-slate-700 cursor-pointer" (click)="toggleExpandir(a.id)">{{ fechaCorta(a.fecha) }}
+          </td>
+          <td class="px-4 py-2 text-slate-700 cursor-pointer" (click)="toggleExpandir(a.id)">
+            <span [class.line-through]="a.estado === 'ANULADO'">{{ a.glosa }}</span>
+          </td>
+          <td class="px-4 py-2 text-right font-mono text-slate-700 cursor-pointer" (click)="toggleExpandir(a.id)">
+            {{ monto(a.totalDebe) }}
+          </td>
+          <td class="px-4 py-2 text-right font-mono text-slate-700 cursor-pointer" (click)="toggleExpandir(a.id)">
+            {{ monto(a.totalHaber) }}
+          </td>
+          <td class="px-4 py-2 text-xs cursor-pointer" (click)="toggleExpandir(a.id)">
+            @if (a.origen === 'REVERSION') {
+            <span class="inline-block rounded bg-slate-200 px-2 py-0.5 text-slate-700">ANULACIÓN</span>
+            } @else {
+            <span class="text-slate-500">{{ a.origen }}</span>
+            }
+          </td>
+          <td class="px-4 py-2 text-xs cursor-pointer" (click)="toggleExpandir(a.id)">
+            <div class="flex flex-wrap items-center gap-1">
+              @if (a.estado === 'CONFIRMADO') {
+              <span class="inline-block rounded-full bg-green-100 px-2 py-0.5 font-medium text-green-800">CONFIRMADO</span>
+              } @else if (a.estado === 'ANULADO') {
+              <span class="inline-block rounded-full bg-red-100 px-2 py-0.5 font-medium text-red-800"
+                [title]="a.motivoAnulacion ?? ''">ANULADO</span>
+              } @else {
+              <span class="inline-block rounded-full bg-amber-100 px-2 py-0.5 font-medium text-amber-800">BORRADOR</span>
+              }
+              @if (a.revisado) {
+              <span class="inline-block rounded-full bg-emerald-100 px-2 py-0.5 font-medium text-emerald-800"
+                [title]="a.revisadoPor ? ('Revisado por ' + a.revisadoPor.nombreCompleto) : 'Revisado'">
+                ✅ Revisado
+              </span>
+              }
+              @if (a.totalNotas > 0) {
+              <span class="inline-block rounded-full bg-sky-100 px-2 py-0.5 font-medium text-sky-800"
+                [title]="a.totalNotas + ' nota(s) del auditor'">
+                📝 {{ a.totalNotas }}
+              </span>
+              }
+            </div>
+          </td>
+          <td class="px-4 py-2 text-right text-xs">
+            @if (puedeConfirmar(a)) {
+            <div class="flex items-center justify-end gap-1">
+              <button type="button" (click)="abrirModalEditar(a)"
+                class="rounded-lg border border-slate-300 px-2 py-1 text-slate-700 hover:bg-slate-50"
+                title="Editar el borrador">
+                Editar
+              </button>
+              <button type="button" (click)="confirmarAsiento(a)" [disabled]="confirmandoId() === a.id"
+                class="rounded-lg border border-green-300 bg-green-50 px-2 py-1 text-green-800 hover:bg-green-100 disabled:opacity-50"
+                title="Confirmar el asiento (impactará en reportes)">
+                {{ confirmandoId() === a.id ? 'Confirmando...' : 'Confirmar' }}
+              </button>
+              @if (puedeEliminar(a)) {
+              <button type="button" (click)="abrirModalEliminar(a)" [disabled]="eliminandoId() === a.id"
+                class="rounded-lg border border-red-300 px-2 py-1 text-red-700 hover:bg-red-50 disabled:opacity-50"
+                title="Eliminar el borrador (nunca impactó libros)">
+                Eliminar
+              </button>
+              }
+            </div>
+            } @else if (puedeAnular(a)) {
+            <div class="flex items-center justify-end gap-1">
+              <button type="button" (click)="abrirModalAnular(a)"
+                class="rounded-lg border border-slate-300 px-2 py-1 text-slate-700 hover:bg-slate-50"
+                title="Anular el asiento">
+                Anular
+              </button>
+              <button type="button" (click)="abrirModalReemplazar(a)"
+                class="rounded-lg border border-slate-300 px-2 py-1 text-slate-700 hover:bg-slate-50"
+                title="Anular y crear un asiento nuevo en borrador">
+                Anular y Reemplazar
+              </button>
+            </div>
+            }
+          </td>
+        </tr>
+        @if (estaExpandido(a.id)) {
+        <tr class="border-t border-slate-100 bg-slate-50">
+          <td colspan="8" class="px-4 py-3">
+            <ng-container [ngTemplateOutlet]="contenidoExpandido" [ngTemplateOutletContext]="{ $implicit: a }" />
+          </td>
+        </tr>
+        }
+        }
+      </tbody>
+    </table>
+    }
+  </div>
+
+  <!-- Vista móvil: cards apiladas -->
+  <div class="space-y-3 md:hidden">
+    @if (cargando()) {
+    <p class="rounded-xl border border-slate-200 bg-white p-5 text-sm text-slate-500 shadow-sm">Cargando asientos...</p>
+    } @else if (errorCarga()) {
+    <p class="rounded-xl border border-slate-200 bg-white p-5 text-sm text-red-600 shadow-sm">{{ errorCarga() }}</p>
+    } @else if (asientos().length === 0) {
+    <p class="rounded-xl border border-slate-200 bg-white p-5 text-sm text-slate-500 shadow-sm">Todavia no hay asientos.</p>
+    } @else if (asientosFiltrados().length === 0) {
+    <p class="rounded-xl border border-slate-200 bg-white p-5 text-sm text-slate-500 shadow-sm">
+      No hay asientos que coincidan con los filtros aplicados.
+    </p>
+    } @else {
+    @for (a of asientosFiltrados(); track a.id) {
+    <div class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm"
+      [class.opacity-60]="a.estado === 'ANULADO'" [class.bg-slate-50]="a.origen === 'REVERSION'">
+
+      <!-- Header de la card (clickeable para expandir) -->
+      <button type="button" (click)="toggleExpandir(a.id)" class="w-full p-3 text-left hover:bg-slate-50">
+        <div class="flex items-start justify-between gap-2">
+          <div class="min-w-0 flex-1">
+            <div class="flex items-center gap-2 text-xs text-slate-500">
+              <span class="font-mono">#{{ a.numero }}</span>
+              <span>·</span>
+              <span>{{ fechaCorta(a.fecha) }}</span>
+            </div>
+            <p class="mt-1 text-sm font-medium text-slate-800"
+              [class.line-through]="a.estado === 'ANULADO'">
+              {{ a.glosa }}
+            </p>
+          </div>
+          <span class="shrink-0 text-slate-400">{{ estaExpandido(a.id) ? '▲' : '▼' }}</span>
+        </div>
+
+        <div class="mt-2 flex flex-wrap items-center gap-1">
+          @if (a.estado === 'CONFIRMADO') {
+          <span class="inline-block rounded-full bg-green-100 px-2 py-0.5 text-[10px] font-medium text-green-800">CONFIRMADO</span>
+          } @else if (a.estado === 'ANULADO') {
+          <span class="inline-block rounded-full bg-red-100 px-2 py-0.5 text-[10px] font-medium text-red-800">ANULADO</span>
+          } @else {
+          <span class="inline-block rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-medium text-amber-800">BORRADOR</span>
+          }
+          @if (a.revisado) {
+          <span class="inline-block rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-medium text-emerald-800">
+            ✅ Revisado
+          </span>
+          }
+          @if (a.totalNotas > 0) {
+          <span class="inline-block rounded-full bg-sky-100 px-2 py-0.5 text-[10px] font-medium text-sky-800">
+            📝 {{ a.totalNotas }}
+          </span>
+          }
+          @if (a.origen === 'REVERSION') {
+          <span class="inline-block rounded bg-slate-200 px-2 py-0.5 text-[10px] text-slate-700">ANULACIÓN</span>
+          } @else if (a.origen && a.origen !== 'MANUAL') {
+          <span class="inline-block text-[10px] text-slate-500">{{ a.origen }}</span>
+          }
+        </div>
+
+        <div class="mt-2 grid grid-cols-2 gap-2 text-xs">
+          <div class="flex items-center justify-between rounded-lg bg-slate-50 px-2 py-1">
+            <span class="text-slate-500">Debe</span>
+            <span class="font-mono text-slate-700">{{ monto(a.totalDebe) }}</span>
+          </div>
+          <div class="flex items-center justify-between rounded-lg bg-slate-50 px-2 py-1">
+            <span class="text-slate-500">Haber</span>
+            <span class="font-mono text-slate-700">{{ monto(a.totalHaber) }}</span>
+          </div>
+        </div>
+      </button>
+
+      <!-- Acciones -->
+      @if (puedeConfirmar(a) || puedeAnular(a)) {
+      <div class="border-t border-slate-100 p-3">
+        @if (puedeConfirmar(a)) {
+        <div class="grid grid-cols-2 gap-2">
+          <button type="button" (click)="abrirModalEditar(a)"
+            class="rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-700 hover:bg-slate-50">
+            Editar
+          </button>
+          <button type="button" (click)="confirmarAsiento(a)" [disabled]="confirmandoId() === a.id"
+            class="rounded-lg border border-green-300 bg-green-50 px-3 py-2 text-sm text-green-800 hover:bg-green-100 disabled:opacity-50">
+            {{ confirmandoId() === a.id ? 'Confirmando...' : 'Confirmar' }}
+          </button>
+          @if (puedeEliminar(a)) {
+          <button type="button" (click)="abrirModalEliminar(a)" [disabled]="eliminandoId() === a.id"
+            class="col-span-2 rounded-lg border border-red-300 px-3 py-2 text-sm text-red-700 hover:bg-red-50 disabled:opacity-50">
+            Eliminar
+          </button>
+          }
+        </div>
+        } @else if (puedeAnular(a)) {
+        <div class="grid grid-cols-2 gap-2">
+          <button type="button" (click)="abrirModalAnular(a)"
+            class="rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-700 hover:bg-slate-50">
+            Anular
+          </button>
+          <button type="button" (click)="abrirModalReemplazar(a)"
+            class="rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-700 hover:bg-slate-50">
+            Anular y Reemplazar
+          </button>
+        </div>
+        }
+      </div>
+      }
+
+      <!-- Contenido expandido -->
+      @if (estaExpandido(a.id)) {
+      <div class="border-t border-slate-100 bg-slate-50 p-3">
+        <ng-container [ngTemplateOutlet]="contenidoExpandido" [ngTemplateOutletContext]="{ $implicit: a }" />
+      </div>
+      }
+    </div>
+    }
+    }
+  </div>
+</div>
+
+<!-- ============================================================
+     Modal Anular / Reemplazar
+     ============================================================ -->
+@if (modalAcciones().tipo !== 'ninguno') {
+@let estado = modalAcciones();
+@let asiento = estado.tipo === 'anular' ? estado.asiento : (estado.tipo === 'reemplazar' ? estado.asiento : null);
+@if (asiento) {
+<div class="fixed inset-0 z-50 flex items-stretch justify-center overflow-y-auto bg-slate-900/50 p-0 sm:items-start sm:p-4">
+  <div class="min-h-full w-full bg-white p-4 shadow-2xl sm:mt-8 sm:min-h-0 sm:max-w-3xl sm:rounded-xl sm:p-6">
+    <h2 class="text-lg font-semibold text-slate-900">
+      @if (estado.tipo === 'anular') {
+      Anular asiento #{{ asiento.numero }}
+      } @else {
+      Anular y reemplazar asiento #{{ asiento.numero }}
+      }
+    </h2>
+    <p class="mt-1 text-xs text-slate-500">
+      Asiento original: <strong>{{ asiento.glosa }}</strong> - {{ fechaCorta(asiento.fecha) }} - {{
+      monto(asiento.totalDebe) }}
+    </p>
+
+    @if (estado.tipo === 'anular') {
+    <div class="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900">
+      <p>
+        <strong>Importante:</strong> este asiento quedará <strong>completamente anulado</strong>.
+        Se creará un asiento de <strong>ANULACIÓN</strong> que lo cancela, y el asiento
+        original ya no se podrá editar ni usar.
+      </p>
+      <p class="mt-2">
+        Si querés registrar información con datos similares, tenés dos opciones:
+      </p>
+      <ul class="mt-1 list-disc pl-4">
+        <li>
+          Cancelá este modal y usá <strong>"Anular y Reemplazar"</strong>: se crea
+          un nuevo borrador automáticamente para que lo edites.
+        </li>
+        <li>
+          Cancelá este modal y creá un <strong>asiento manual nuevo</strong> con el
+          formulario de arriba.
+        </li>
+      </ul>
+    </div>
+    }
+
+    @if (estado.tipo === 'reemplazar') {
+    <div class="mt-3 rounded-lg bg-blue-50 px-3 py-2 text-xs text-blue-800">
+      <strong>Importante:</strong> el nuevo asiento se va a crear en estado <strong>BORRADOR</strong>.
+      Vas a poder editarlo y revisarlo antes de confirmarlo.
+    </div>
+    }
+
+    <div class="mt-4">
+      <label class="mb-1 block text-xs font-medium text-slate-600">
+        Motivo de la anulacion <span class="text-red-500">*</span>
+        <span class="text-slate-400">(minimo 10 caracteres)</span>
+      </label>
+      <textarea [ngModel]="motivoAnulacion()" (ngModelChange)="motivoAnulacion.set($event)" rows="2"
+        placeholder="Ej: error en la fecha del comprobante, monto incorrecto, etc."
+        class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"></textarea>
+      <p class="mt-1 text-xs text-slate-500">
+        {{ motivoAnulacion().trim().length }} / 10 caracteres minimos
+      </p>
+    </div>
+
+    @if (estado.tipo === 'reemplazar') {
+    <div class="mt-5 space-y-3 border-t border-slate-200 pt-5">
+      <h3 class="text-sm font-semibold text-slate-800">Datos del nuevo asiento (nacerá en BORRADOR)</h3>
+
+      <div class="grid grid-cols-1 gap-3 sm:grid-cols-4">
+        <div class="sm:col-span-1">
+          <label class="mb-1 block text-xs font-medium text-slate-600">Fecha</label>
+          <input type="date" [ngModel]="formReemplazo().fecha"
+            (ngModelChange)="actualizarFormReemplazo({ fecha: $event })"
+            class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+        </div>
+        <div class="sm:col-span-3">
+          <label class="mb-1 block text-xs font-medium text-slate-600">Glosa</label>
+          <input type="text" [ngModel]="formReemplazo().glosa"
+            (ngModelChange)="actualizarFormReemplazo({ glosa: $event })"
+            class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+        </div>
+      </div>
+
+      <div class="space-y-2">
+        <div class="hidden grid-cols-12 gap-2 text-xs font-medium uppercase tracking-wide text-slate-500 sm:grid">
+          <div class="col-span-5">Cuenta</div>
+          <div class="col-span-3 text-right">Debe</div>
+          <div class="col-span-3 text-right">Haber</div>
+          <div class="col-span-1"></div>
+        </div>
+
+        @for (l of formReemplazo().lineas; track $index; let i = $index) {
+        <div class="space-y-3 rounded-lg border border-slate-100 bg-slate-50/40 p-3 sm:space-y-2 sm:p-2">
+          <div class="grid grid-cols-2 gap-2 sm:grid-cols-12 sm:items-center">
+            <div class="col-span-2 sm:col-span-5">
+              <label class="mb-1 block text-xs text-slate-500 sm:hidden">Cuenta</label>
+              <select [ngModel]="l.cuentaId" (ngModelChange)="actualizarLineaReemplazo(i, { cuentaId: $event })"
+                class="w-full rounded-lg border border-slate-300 px-2 py-2 text-sm sm:py-1.5">
+                <option value="">- Selecciona cuenta -</option>
+                @for (c of cuentasMovimiento(); track c.id) {
+                <option [value]="c.id">{{ c.codigo }} - {{ c.nombre }}</option>
+                }
+              </select>
+            </div>
+            <div class="col-span-1 sm:col-span-3">
+              <label class="mb-1 block text-xs text-slate-500 sm:hidden">Debe</label>
+              <input type="number" min="0" step="0.01" [ngModel]="l.debe" (focus)="seleccionarTodo($event)"
+                (ngModelChange)="actualizarLineaReemplazo(i, { debe: +$event })"
+                class="w-full rounded-lg border border-slate-300 px-2 py-2 text-right text-sm sm:py-1.5" />
+            </div>
+            <div class="col-span-1 sm:col-span-3">
+              <label class="mb-1 block text-xs text-slate-500 sm:hidden">Haber</label>
+              <input type="number" min="0" step="0.01" [ngModel]="l.haber" (focus)="seleccionarTodo($event)"
+                (ngModelChange)="actualizarLineaReemplazo(i, { haber: +$event })"
+                class="w-full rounded-lg border border-slate-300 px-2 py-2 text-right text-sm sm:py-1.5" />
+            </div>
+            <div class="col-span-2 sm:col-span-1">
+              <button type="button" (click)="quitarLineaReemplazo(i)" [disabled]="formReemplazo().lineas.length <= 2"
+                class="w-full rounded-lg border border-slate-300 px-2 py-2 text-sm text-slate-600 hover:bg-slate-50 disabled:opacity-40 sm:py-1.5">
+                Quitar línea
+              </button>
+            </div>
+          </div>
+          <div class="grid grid-cols-1 gap-2 sm:grid-cols-12 sm:items-center">
+            <div class="sm:col-span-6">
+              <label class="mb-1 block text-xs text-slate-500 sm:hidden">Detalle (opcional)</label>
+              <input type="text" [ngModel]="l.detalle" (ngModelChange)="actualizarLineaReemplazo(i, { detalle: $event })"
+                placeholder="Detalle (opcional)"
+                class="w-full rounded-lg border border-slate-300 px-2 py-2 text-sm sm:py-1.5" />
+            </div>
+            <div class="sm:col-span-6">
+              <label class="mb-1 block text-xs text-slate-500 sm:hidden">Tercero</label>
+              <app-tercero-picker [terceros]="terceros()" [seleccionadoId]="clienteProveedorIdReemplazo(i)"
+                (seleccionChange)="onTerceroChangeReemplazo(i, $event)" />
+            </div>
+          </div>
+        </div>
+        }
+
+        <button type="button" (click)="agregarLineaReemplazo()"
+          class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-700 hover:bg-slate-50 sm:w-auto sm:py-1.5">
+          + Agregar linea
+        </button>
+
+        <div class="flex flex-wrap items-center gap-4 pt-2 text-sm">
+          <span class="text-slate-600">
+            Debe: <span class="font-mono font-medium">{{ totalesReemplazo().debe.toFixed(2) }}</span>
+          </span>
+          <span class="text-slate-600">
+            Haber: <span class="font-mono font-medium">{{ totalesReemplazo().haber.toFixed(2) }}</span>
+          </span>
+          @if (totalesReemplazo().debeCentavos === 0 && totalesReemplazo().haberCentavos === 0) {
+          <span class="text-slate-400">Sin montos</span>
+          } @else if (!totalesReemplazo().cuadra) {
+          <span class="font-medium text-red-600">
+            Diferencia: {{ totalesReemplazo().diferencia.toFixed(2) }}
+          </span>
+          } @else {
+          <span class="font-medium text-green-600">Cuadra OK</span>
+          }
+        </div>
+      </div>
+    </div>
+    }
+
+    @if (errorModal()) {
+    <p class="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800">{{ errorModal() }}</p>
+    }
+
+    <div class="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+      <button type="button" (click)="cerrarModal()"
+        class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-700 hover:bg-slate-50 sm:w-auto">
+        Cancelar
+      </button>
+      <button type="button" (click)="confirmarAccion()" [disabled]="!puedeConfirmarModal()"
+        class="w-full rounded-lg bg-red-600 px-3 py-2 text-sm font-medium text-white hover:bg-red-700 disabled:opacity-50 sm:w-auto">
+        @if (guardandoModal()) {
+        Procesando...
+        } @else if (estado.tipo === 'anular') {
+        Anular
+        } @else {
+        Anular y Reemplazar
+        }
+      </button>
+    </div>
+  </div>
+</div>
+}
+}
+
+<!-- ============================================================
+     Modal Eliminar asiento BORRADOR
+     ============================================================ -->
+@if (asientoAEliminar(); as asiento) {
+<div class="fixed inset-0 z-50 flex items-stretch justify-center overflow-y-auto bg-slate-900/50 p-0 sm:items-start sm:p-4">
+  <div class="min-h-full w-full bg-white p-4 shadow-2xl sm:mt-8 sm:min-h-0 sm:max-w-lg sm:rounded-xl sm:p-6">
+    <h2 class="text-lg font-semibold text-slate-900">
+      Eliminar asiento #{{ asiento.numero }}
+    </h2>
+    <p class="mt-1 text-sm text-slate-600">
+      Estás por eliminar el borrador <strong>{{ asiento.glosa }}</strong>
+      ({{ fechaCorta(asiento.fecha) }} · Debe {{ monto(asiento.totalDebe) }} · Haber {{ monto(asiento.totalHaber) }}).
+    </p>
+
+    <div class="mt-3 rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-700">
+      Este asiento <strong>nunca impactó los libros</strong> porque sigue en estado BORRADOR.
+      Al eliminarlo:
+      <ul class="mt-1 list-disc pl-4">
+        <li>Se borra el asiento y sus líneas de forma permanente.</li>
+        <li>Queda registrado en la bitácora de auditoría.</li>
+        @if (asiento.totalNotas > 0) {
+        <li class="text-red-700">
+          <strong>También se borrarán {{ asiento.totalNotas }} nota(s) de auditoría</strong>
+          asociadas a este borrador.
+        </li>
+        }
+      </ul>
+    </div>
+
+    @if (errorEliminar()) {
+    <p class="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800">{{ errorEliminar() }}</p>
+    }
+
+    <div class="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+      <button type="button" (click)="cerrarModalEliminar()" [disabled]="eliminandoId() !== null"
+        class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-700 hover:bg-slate-50 disabled:opacity-50 sm:w-auto">
+        Cancelar
+      </button>
+      <button type="button" (click)="ejecutarEliminar()" [disabled]="eliminandoId() !== null"
+        class="w-full rounded-lg bg-red-600 px-3 py-2 text-sm font-medium text-white hover:bg-red-700 disabled:opacity-50 sm:w-auto">
+        {{ eliminandoId() !== null ? 'Eliminando...' : 'Eliminar definitivamente' }}
+      </button>
+    </div>
+  </div>
+</div>
+}
+
+<!-- ============================================================
+     Modal Editar asiento BORRADOR
+     ============================================================ -->
+@if (asientoAEditar(); as asiento) {
+<div class="fixed inset-0 z-50 flex items-stretch justify-center overflow-y-auto bg-slate-900/50 p-0 sm:items-start sm:p-4">
+  <div class="min-h-full w-full bg-white p-4 shadow-2xl sm:mt-8 sm:min-h-0 sm:max-w-3xl sm:rounded-xl sm:p-6">
+    <h2 class="text-lg font-semibold text-slate-900">
+      Editar asiento #{{ asiento.numero }}
+    </h2>
+    <p class="mt-1 text-xs text-slate-500">
+      Estás editando un <strong>borrador</strong>. Los cambios no crean asientos nuevos: se guardan sobre el mismo #{{
+      asiento.numero }}.
+      @if (asiento.revisado) {
+      <span class="mt-1 block text-amber-700">
+        ⚠️ Este borrador estaba marcado como <strong>revisado</strong>. Al guardar, la marca se va a resetear.
+      </span>
+      }
+    </p>
+
+    <div class="mt-4 space-y-3">
+      <div class="grid grid-cols-1 gap-3 sm:grid-cols-4">
+        <div class="sm:col-span-1">
+          <label class="mb-1 block text-xs font-medium text-slate-600">Fecha</label>
+          <input type="date" [ngModel]="formEditar().fecha" (ngModelChange)="actualizarFormEditar({ fecha: $event })"
+            class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+        </div>
+        <div class="sm:col-span-3">
+          <label class="mb-1 block text-xs font-medium text-slate-600">Glosa</label>
+          <input type="text" [ngModel]="formEditar().glosa" (ngModelChange)="actualizarFormEditar({ glosa: $event })"
+            class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+        </div>
+      </div>
+
+      <div class="max-w-md">
+        <label for="editar-operacion-asiento" class="mb-1 block text-xs font-medium text-slate-600">Operación</label>
+        <select id="editar-operacion-asiento" [ngModel]="formEditar().tipoOperacion" (ngModelChange)="actualizarFormEditar({ tipoOperacion: $event })" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+          <option value="">- Sin clasificación -</option>
+          <option value="VENTA">Venta</option>
+          <option value="COMPRA">Compra</option>
+          <option value="OTRO">Otra operación</option>
+        </select>
+      </div>
+
+      <div class="space-y-2">
+        <div class="hidden grid-cols-12 gap-2 text-xs font-medium uppercase tracking-wide text-slate-500 sm:grid">
+          <div class="col-span-5">Cuenta</div>
+          <div class="col-span-3 text-right">Debe</div>
+          <div class="col-span-3 text-right">Haber</div>
+          <div class="col-span-1"></div>
+        </div>
+
+        @for (l of formEditar().lineas; track $index; let i = $index) {
+        <div class="space-y-3 rounded-lg border border-slate-100 bg-slate-50/40 p-3 sm:space-y-2 sm:p-2">
+          <div class="grid grid-cols-2 gap-2 sm:grid-cols-12 sm:items-center">
+            <div class="col-span-2 sm:col-span-5">
+              <label class="mb-1 block text-xs text-slate-500 sm:hidden">Cuenta</label>
+              <select [ngModel]="l.cuentaId" (ngModelChange)="actualizarLineaEditar(i, { cuentaId: $event })"
+                class="w-full rounded-lg border border-slate-300 px-2 py-2 text-sm sm:py-1.5">
+                <option value="">- Selecciona cuenta -</option>
+                @for (c of cuentasMovimiento(); track c.id) {
+                <option [value]="c.id">{{ c.codigo }} - {{ c.nombre }}</option>
+                }
+              </select>
+            </div>
+            <div class="col-span-1 sm:col-span-3">
+              <label class="mb-1 block text-xs text-slate-500 sm:hidden">Debe</label>
+              <input type="number" min="0" step="0.01" [ngModel]="l.debe" (focus)="seleccionarTodo($event)"
+                (ngModelChange)="actualizarLineaEditar(i, { debe: +$event })"
+                class="w-full rounded-lg border border-slate-300 px-2 py-2 text-right text-sm sm:py-1.5" />
+            </div>
+            <div class="col-span-1 sm:col-span-3">
+              <label class="mb-1 block text-xs text-slate-500 sm:hidden">Haber</label>
+              <input type="number" min="0" step="0.01" [ngModel]="l.haber" (focus)="seleccionarTodo($event)"
+                (ngModelChange)="actualizarLineaEditar(i, { haber: +$event })"
+                class="w-full rounded-lg border border-slate-300 px-2 py-2 text-right text-sm sm:py-1.5" />
+            </div>
+            <div class="col-span-2 sm:col-span-1">
+              <button type="button" (click)="quitarLineaEditar(i)" [disabled]="formEditar().lineas.length <= 2"
+                class="w-full rounded-lg border border-slate-300 px-2 py-2 text-sm text-slate-600 hover:bg-slate-50 disabled:opacity-40 sm:py-1.5">
+                Quitar línea
+              </button>
+            </div>
+          </div>
+          <div class="grid grid-cols-1 gap-2 sm:grid-cols-12 sm:items-center">
+            <div class="sm:col-span-6">
+              <label class="mb-1 block text-xs text-slate-500 sm:hidden">Detalle (opcional)</label>
+              <input type="text" [ngModel]="l.detalle" (ngModelChange)="actualizarLineaEditar(i, { detalle: $event })"
+                placeholder="Detalle (opcional)"
+                class="w-full rounded-lg border border-slate-300 px-2 py-2 text-sm sm:py-1.5" />
+            </div>
+            <div class="sm:col-span-6">
+              <label class="mb-1 block text-xs text-slate-500 sm:hidden">Tercero</label>
+              <app-tercero-picker [terceros]="terceros()" [seleccionadoId]="clienteProveedorIdEditar(i)"
+                (seleccionChange)="onTerceroChangeEditar(i, $event)" />
+            </div>
+          </div>
+        </div>
+        }
+
+        <button type="button" (click)="agregarLineaEditar()"
+          class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-700 hover:bg-slate-50 sm:w-auto sm:py-1.5">
+          + Agregar linea
+        </button>
+
+        <div class="flex flex-wrap items-center gap-4 pt-2 text-sm">
+          <span class="text-slate-600">
+            Debe: <span class="font-mono font-medium">{{ totalesEditar().debe.toFixed(2) }}</span>
+          </span>
+          <span class="text-slate-600">
+            Haber: <span class="font-mono font-medium">{{ totalesEditar().haber.toFixed(2) }}</span>
+          </span>
+          @if (totalesEditar().debeCentavos === 0 && totalesEditar().haberCentavos === 0) {
+          <span class="text-slate-400">Sin montos</span>
+          } @else if (!totalesEditar().cuadra) {
+          <span class="font-medium text-red-600">
+            Diferencia: {{ totalesEditar().diferencia.toFixed(2) }}
+          </span>
+          } @else {
+          <span class="font-medium text-green-600">Cuadra OK</span>
+          }
+        </div>
+      </div>
+    </div>
+
+    @if (errorEditar()) {
+    <p class="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800">{{ errorEditar() }}</p>
+    }
+
+    <div class="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+      <button type="button" (click)="cerrarModalEditar()" [disabled]="guardandoEditar()"
+        class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-700 hover:bg-slate-50 disabled:opacity-50 sm:w-auto">
+        Cancelar
+      </button>
+      <button type="button" (click)="guardarEditar()" [disabled]="!puedeGuardarEditar()"
+        class="w-full rounded-lg bg-slate-900 px-3 py-2 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-50 sm:w-auto">
+        {{ guardandoEditar() ? 'Guardando...' : 'Guardar cambios' }}
+      </button>
+    </div>
+  </div>
+</div>
+}

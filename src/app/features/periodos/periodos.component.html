@@ -1,0 +1,288 @@
+<div class="space-y-6">
+
+  <!-- ============================================================
+       Header
+       ============================================================ -->
+  <div>
+    <h1 class="text-xl font-semibold text-slate-900 sm:text-2xl">Períodos contables</h1>
+    <p class="mt-1 text-sm text-slate-500">
+      Cierre anual (con asiento contable cuando hay ingresos o gastos pendientes) y cierre mensual
+      (bloqueo operativo). El cierre mensual no genera asiento: solo impide que se creen o modifiquen
+      asientos en ese mes.
+    </p>
+  </div>
+
+  @if (mensajeExito()) {
+    <p class="rounded-lg bg-green-50 px-4 py-3 text-sm text-green-800">
+      {{ mensajeExito() }}
+      <button type="button" (click)="mensajeExito.set(null)" class="ml-2 underline">cerrar</button>
+    </p>
+  }
+  @if (errorGeneral()) {
+    <p class="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-800">{{ errorGeneral() }}</p>
+  }
+
+  @if (cargando()) {
+    <p class="rounded-xl border border-slate-200 bg-white p-5 text-sm text-slate-500 shadow-sm">
+      Cargando períodos…
+    </p>
+  } @else if (grupos().length === 0) {
+    <p class="rounded-xl border border-slate-200 bg-white p-5 text-sm text-slate-500 shadow-sm">
+      No hay períodos contables.
+    </p>
+  } @else {
+    @for (g of grupos(); track g.anio) {
+      <div class="rounded-xl border border-slate-200 bg-white shadow-sm">
+
+        <!-- Encabezado del grupo (año) -->
+        <div class="flex flex-col gap-2 border-b border-slate-200 bg-slate-50 p-4 sm:flex-row sm:items-center sm:justify-between">
+          <div class="flex items-center gap-3">
+            <button
+              type="button"
+              (click)="toggleExpandir(g.anio)"
+              class="rounded-lg border border-slate-300 px-2 py-1 text-xs text-slate-700 hover:bg-white"
+              [title]="estaExpandido(g.anio) ? 'Ocultar meses' : 'Ver meses'"
+            >
+              {{ estaExpandido(g.anio) ? '▲' : '▼' }}
+            </button>
+            <div>
+              <p class="text-lg font-semibold text-slate-900">Año {{ g.anio }}</p>
+              <p class="text-xs text-slate-500">
+                Cierre anual con asiento contable cuando hay resultados pendientes. Los meses son bloqueos individuales.
+              </p>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            @if (g.anual) {
+              @if (g.anual.estado === 'ABIERTO') {
+                <span class="inline-block rounded-full bg-green-100 px-3 py-1 text-xs font-medium text-green-800">
+                  Año abierto
+                </span>
+              } @else {
+                <span class="inline-block rounded-full bg-slate-200 px-3 py-1 text-xs font-medium text-slate-700">
+                  Año cerrado
+                </span>
+                @if (!g.anual.asientoCierreId) {
+                  <span class="text-xs text-slate-500" data-testid="anio-sin-asiento">Sin asiento de cierre</span>
+                }
+              }
+
+              @if (g.anual.estado === 'ABIERTO' && puedeCerrar()) {
+                <button
+                  type="button"
+                  (click)="abrirModalCerrarAnual(g.anual)"
+                  class="rounded-lg border border-slate-300 px-3 py-1.5 text-xs text-slate-700 hover:bg-slate-100"
+                >
+                  Cerrar año {{ g.anio }}
+                </button>
+              } @else if (g.anual.estado === 'CERRADO' && puedeReabrir()) {
+                <button
+                  type="button"
+                  (click)="abrirModalReabrirAnual(g.anual)"
+                  class="rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs text-amber-800 hover:bg-amber-100"
+                >
+                  Reabrir año
+                </button>
+              }
+            } @else {
+              <span class="text-xs text-slate-400">Sin período anual</span>
+            }
+          </div>
+        </div>
+
+        <!-- Tabla de meses -->
+        @if (estaExpandido(g.anio)) {
+          @if (g.meses.length === 0) {
+            <p class="p-4 text-sm italic text-slate-400">No hay meses creados para este año.</p>
+          } @else {
+            <table class="w-full text-left text-sm">
+              <thead class="bg-white text-xs uppercase tracking-wide text-slate-500">
+                <tr>
+                  <th class="px-4 py-2">Mes</th>
+                  <th class="px-4 py-2">Rango</th>
+                  <th class="px-4 py-2">Estado</th>
+                  <th class="px-4 py-2">Cerrado en</th>
+                  <th class="px-4 py-2 text-right">Acciones</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (p of g.meses; track p.id) {
+                  <tr class="border-t border-slate-100">
+                    <td class="px-4 py-2 font-medium text-slate-800">
+                      {{ nombreMes(p.mes!) }}
+                    </td>
+                    <td class="px-4 py-2 text-xs text-slate-600">
+                      {{ fechaCorta(p.fechaInicio) }} al {{ fechaCorta(p.fechaFin) }}
+                    </td>
+                    <td class="px-4 py-2 text-xs">
+                      @if (p.estado === 'ABIERTO') {
+                        <span class="inline-block rounded-full bg-green-100 px-2 py-0.5 font-medium text-green-800">
+                          Abierto
+                        </span>
+                      } @else {
+                        <span class="inline-block rounded-full bg-slate-200 px-2 py-0.5 font-medium text-slate-700">
+                          Cerrado
+                        </span>
+                      }
+                    </td>
+                    <td class="px-4 py-2 text-xs text-slate-600">
+                      {{ p.cerradoEn ? fechaHora(p.cerradoEn) : '—' }}
+                    </td>
+                    <td class="px-4 py-2 text-right text-xs">
+                      @if (p.estado === 'ABIERTO' && puedeCerrar()) {
+                        <button
+                          type="button"
+                          (click)="abrirModalCerrarMes(p)"
+                          class="rounded-lg border border-slate-300 px-2 py-1 text-slate-700 hover:bg-slate-50"
+                        >
+                          Cerrar mes
+                        </button>
+                      } @else if (p.estado === 'CERRADO' && puedeReabrir()) {
+                        <button
+                          type="button"
+                          (click)="abrirModalReabrirMes(p)"
+                          class="rounded-lg border border-amber-300 bg-amber-50 px-2 py-1 text-amber-800 hover:bg-amber-100"
+                        >
+                          Reabrir
+                        </button>
+                      } @else {
+                        <span class="text-slate-400">—</span>
+                      }
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          }
+        }
+      </div>
+    }
+  }
+
+  <p class="rounded-lg bg-amber-50 px-4 py-3 text-xs text-amber-800">
+    <strong>¿Cierre anual o mensual?</strong>
+    <br />
+    <strong>Cierre anual</strong> (botón en el encabezado del año): genera un asiento que mueve
+    Ingresos y Gastos a Patrimonio, bloquea todo el año, y crea automáticamente el año siguiente
+    con sus 12 meses. Solo se puede deshacer con un Superadmin.
+    <br />
+    <strong>Cierre mensual</strong> (botón en cada mes): bloquea operativamente ese mes para que no
+    se creen ni modifiquen asientos. No genera asiento. Es lo que usás cuando ya revisaste el mes
+    y no querés que se toquen sus números.
+  </p>
+</div>
+
+<!-- ============================================================
+     Modal genérico Cerrar/Reabrir
+     ============================================================ -->
+@if (modal().tipo !== 'ninguno') {
+  <div class="fixed inset-0 z-50 flex items-stretch justify-center overflow-y-auto bg-slate-900/50 p-0 sm:items-center sm:p-4">
+    <div class="min-h-full w-full bg-white p-4 shadow-2xl sm:min-h-0 sm:max-w-md sm:rounded-xl sm:p-6">
+
+      @if (modalCerrarAnual(); as m) {
+        <h2 class="text-lg font-semibold text-slate-900">Cerrar ejercicio {{ m.anio }}</h2>
+        <p class="mt-1 text-xs text-slate-500">
+          Se va a generar el asiento de cierre (mueve Ingresos y Gastos a Patrimonio), se va a
+          bloquear todo el año, y se va a crear automáticamente el año {{ m.anio + 1 }} con sus 12
+          meses. Si no hay ingresos ni gastos con saldo pendiente, el año se cierra sin asiento de cierre.
+        </p>
+      }
+
+      @if (modalReabrirAnual(); as m) {
+        <h2 class="text-lg font-semibold text-amber-800">Reabrir ejercicio {{ m.anio }}</h2>
+        <p class="mt-1 text-xs text-slate-500">
+          Se genera un asiento de reversión del cierre, se marca el cierre original como anulado
+          y se devuelve el año a <strong>ABIERTO</strong>. Si el año se cerró sin asiento de cierre,
+          se reabre sin reversión. Todo queda auditado.
+        </p>
+      }
+
+      @if (modalCerrarMes(); as m) {
+        <h2 class="text-lg font-semibold text-slate-900">Cerrar {{ etiquetaMes(m) }}</h2>
+        <p class="mt-1 text-xs text-slate-500">
+          Se va a bloquear el mes para que no se puedan crear ni modificar asientos con fecha
+          dentro de ese rango. No se genera ningún asiento. Es reversible por un Superadmin.
+        </p>
+      }
+
+      @if (modalReabrirMes(); as m) {
+        <h2 class="text-lg font-semibold text-amber-800">Reabrir {{ etiquetaMes(m) }}</h2>
+        <p class="mt-1 text-xs text-slate-500">
+          Se va a devolver el mes a <strong>ABIERTO</strong> para que se puedan crear o modificar
+          asientos en su rango.
+        </p>
+      }
+
+      <!-- Motivo (solo reaperturas) -->
+      @if (modal().tipo === 'reabrir-anual' || modal().tipo === 'reabrir-mes') {
+        <div class="mt-4">
+          <label class="mb-1 block text-xs font-medium text-slate-600">
+            Motivo de reapertura (mínimo 10 caracteres):
+          </label>
+          <textarea
+            [ngModel]="motivoReapertura()"
+            (ngModelChange)="motivoReapertura.set($event)"
+            rows="3"
+            maxlength="500"
+            class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+            placeholder="Ej: Se detectaron asientos faltantes del mes de noviembre"
+          ></textarea>
+          <p class="mt-1 text-[11px] text-slate-400">
+            {{ motivoReapertura().length }}/500
+          </p>
+        </div>
+      }
+
+      <!-- Confirmación -->
+      <div class="mt-4">
+        <label class="mb-1 block text-xs font-medium text-slate-600">
+          Escribí <span class="font-mono">{{ etiquetaConfirmacion() }}</span> para confirmar:
+        </label>
+        <input
+          type="text"
+          [ngModel]="confirmacionTexto()"
+          (ngModelChange)="confirmacionTexto.set($event)"
+          [placeholder]="etiquetaConfirmacion()"
+          class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+        />
+      </div>
+
+      @if (errorModal()) {
+        <p class="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800">{{ errorModal() }}</p>
+      }
+
+      <div class="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+        <button
+          type="button"
+          (click)="cerrarModal()"
+          class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-700 hover:bg-slate-50 sm:w-auto"
+        >
+          Cancelar
+        </button>
+        <button
+          type="button"
+          (click)="confirmar()"
+          [disabled]="!puedeConfirmar() || guardando()"
+          class="w-full rounded-lg px-3 py-2 text-sm font-medium text-white disabled:opacity-50 sm:w-auto"
+          [class.bg-red-600]="modal().tipo === 'cerrar-anual' || modal().tipo === 'cerrar-mes'"
+          [class.hover:bg-red-700]="modal().tipo === 'cerrar-anual' || modal().tipo === 'cerrar-mes'"
+          [class.bg-amber-600]="modal().tipo === 'reabrir-anual' || modal().tipo === 'reabrir-mes'"
+          [class.hover:bg-amber-700]="modal().tipo === 'reabrir-anual' || modal().tipo === 'reabrir-mes'"
+        >
+          @if (guardando()) {
+            Procesando…
+          } @else if (modal().tipo === 'cerrar-anual') {
+            Cerrar ejercicio
+          } @else if (modal().tipo === 'reabrir-anual') {
+            Reabrir ejercicio
+          } @else if (modal().tipo === 'cerrar-mes') {
+            Cerrar mes
+          } @else {
+            Reabrir mes
+          }
+        </button>
+      </div>
+    </div>
+  </div>
+}

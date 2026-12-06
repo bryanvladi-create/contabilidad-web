@@ -1,0 +1,459 @@
+<div class="max-w-6xl space-y-6">
+
+  <!-- ============================================================
+       Header
+       ============================================================ -->
+  <div>
+    <h1 class="text-xl font-semibold text-slate-900 sm:text-2xl">Plan de cuentas</h1>
+    <p class="mt-1 text-sm text-slate-500">Estructura de cuentas de tu empresa.</p>
+  </div>
+
+  <!-- ============================================================
+       Form de creación
+       ============================================================ -->
+  @if (puedeCrear()) {
+    <form
+      [formGroup]="form"
+      (ngSubmit)="guardar()"
+      class="grid grid-cols-1 gap-4 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:grid-cols-2 sm:p-5 lg:grid-cols-6"
+    >
+      <div class="sm:col-span-1 lg:col-span-1">
+        <label class="mb-1 block text-xs font-medium text-slate-600">Codigo</label>
+        <input
+          formControlName="codigo"
+          placeholder="1.01.01.01"
+          class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+        />
+      </div>
+
+      <div class="sm:col-span-1 lg:col-span-3">
+        <label class="mb-1 block text-xs font-medium text-slate-600">Nombre</label>
+        <input
+          formControlName="nombre"
+          placeholder="Caja General"
+          class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+        />
+      </div>
+
+      <div class="sm:col-span-2 lg:col-span-2">
+        <label class="mb-1 block text-xs font-medium text-slate-600">Cuenta padre</label>
+        <select
+          formControlName="cuentaPadreId"
+          class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+        >
+          <option value="">- Ninguna -</option>
+          @for (c of padres(); track c.id) {
+            <option [value]="c.id">{{ c.codigo }} - {{ c.nombre }}</option>
+          }
+        </select>
+      </div>
+
+      <div class="sm:col-span-1 lg:col-span-2">
+        <label class="mb-1 block text-xs font-medium text-slate-600">Tipo</label>
+        <select
+          formControlName="tipo"
+          class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+        >
+          @for (t of tipos; track t) {
+            <option [value]="t">{{ t }}</option>
+          }
+        </select>
+      </div>
+
+      <div class="sm:col-span-1 lg:col-span-2">
+        <label class="mb-1 block text-xs font-medium text-slate-600">Naturaleza</label>
+        <select
+          formControlName="naturaleza"
+          class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+        >
+          <option value="DEUDORA">DEUDORA</option>
+          <option value="ACREEDORA">ACREEDORA</option>
+        </select>
+      </div>
+
+      <div class="sm:col-span-1 lg:col-span-1">
+        <label class="mb-1 block text-xs font-medium text-slate-600">Nivel</label>
+        <input
+          type="number"
+          min="1"
+          formControlName="nivel"
+          class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+        />
+      </div>
+
+      <div class="sm:col-span-1 lg:col-span-1">
+        <label class="mb-1 block text-xs font-medium text-slate-600">
+          Reporte CxC/CxP
+          <span class="text-slate-400">(opcional)</span>
+        </label>
+        <select
+          formControlName="tipoCuentaReporte"
+          class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+        >
+          <option value="">- Ninguno -</option>
+          <option value="CXC">CXC - Por cobrar</option>
+          <option value="CXP">CXP - Por pagar</option>
+        </select>
+      </div>
+
+      <div class="flex items-end sm:col-span-2 lg:col-span-6">
+        <label class="flex items-center gap-2 py-2 text-sm text-slate-700">
+          <input type="checkbox" formControlName="aceptaMovimiento" class="h-4 w-4" />
+          Acepta movimiento
+        </label>
+      </div>
+
+      <fieldset class="grid grid-cols-1 gap-3 rounded-lg border border-slate-200 p-3 sm:col-span-2 sm:grid-cols-2 lg:col-span-6 lg:grid-cols-3">
+        <legend class="px-1 text-sm font-medium text-slate-800">Clasificación de IVA</legend>
+        <div>
+          <label for="crear-tarifa-iva" class="mb-1 block text-xs font-medium text-slate-600">Tarifa IVA de la base</label>
+          <select id="crear-tarifa-iva" formControlName="tarifaIva" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+            <option value="">- Sin clasificación -</option>
+            @for (tarifa of tarifasIva; track tarifa.valor) {
+              <option [value]="tarifa.valor">{{ tarifa.etiqueta }}</option>
+            }
+          </select>
+          <p class="mt-1 text-xs text-slate-500">Para cuentas de ventas, gastos o compras de activos. Clasifica la base; no añade IVA al asiento.</p>
+        </div>
+        <div>
+          <label for="crear-tipo-cuenta-iva" class="mb-1 block text-xs font-medium text-slate-600">Tipo de cuenta IVA</label>
+          <select id="crear-tipo-cuenta-iva" formControlName="tipoCuentaIva" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+            <option value="">- Ninguno -</option>
+            <option value="IVA_VENTAS">IVA de ventas</option>
+            <option value="IVA_COMPRAS">IVA de compras</option>
+          </select>
+          <p class="mt-1 text-xs text-slate-500">Solo para la cuenta que registra el impuesto. En esa cuenta deja la tarifa de la base sin clasificación.</p>
+        </div>
+        <div>
+          <label for="crear-activo-fijo" class="flex items-center gap-2 py-2 text-sm text-slate-700">
+            <input id="crear-activo-fijo" type="checkbox" formControlName="esActivoFijo" class="h-4 w-4" />
+            Es activo fijo
+          </label>
+          <p class="mt-1 text-xs text-slate-500">Distingue la base de compras de activos fijos en el 104. Marca la cuenta de la base del activo, no la de su IVA.</p>
+        </div>
+      </fieldset>
+
+      <div class="flex flex-col gap-2 sm:col-span-2 sm:flex-row sm:items-center sm:gap-3 lg:col-span-6">
+        <button
+          type="submit"
+          [disabled]="guardando()"
+          class="w-full rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-50 sm:w-auto"
+        >
+          {{ guardando() ? 'Guardando...' : 'Crear cuenta' }}
+        </button>
+        @if (errorForm()) {
+          <span role="alert" class="text-sm text-red-600">{{ errorForm() }}</span>
+        }
+        @if (exito()) {
+          <span role="status" class="text-sm text-green-600">{{ exito() }}</span>
+        }
+      </div>
+    </form>
+  }
+
+  <!-- ============================================================
+       Vista desktop: tabla (≥ lg)
+       ============================================================ -->
+  <div class="hidden overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm lg:block">
+    @if (cargando()) {
+      <p class="p-5 text-sm text-slate-500">Cargando cuentas...</p>
+    } @else if (errorCarga()) {
+      <p class="p-5 text-sm text-red-600">{{ errorCarga() }}</p>
+    } @else if (cuentasOrdenadas().length === 0) {
+      <p class="p-5 text-sm text-slate-500">Todavia no hay cuentas.</p>
+    } @else {
+      <table class="w-full text-left text-sm">
+        <thead class="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
+          <tr>
+            <th class="px-4 py-3">Codigo</th>
+            <th class="px-4 py-3">Nombre</th>
+            <th class="px-4 py-3">Tipo</th>
+            <th class="px-4 py-3">Naturaleza</th>
+            <th class="px-4 py-3">Movimiento</th>
+            <th class="px-4 py-3">Reporte</th>
+            @if (puedeCrear()) {
+              <th class="px-4 py-3 text-right">Acciones</th>
+            }
+          </tr>
+        </thead>
+        <tbody>
+          @for (c of cuentasOrdenadas(); track c.id) {
+            <tr class="border-t border-slate-100">
+              <td class="px-4 py-2 font-mono text-slate-700">{{ c.codigo }}</td>
+              <td class="px-4 py-2" [style.padding-left.rem]="1 + (c.nivel - 1) * 0.75">
+                <span [class.font-semibold]="!c.aceptaMovimiento">{{ c.nombre }}</span>
+                @if (clasificacion104(c); as clasificacion) {
+                  <span class="mt-1 block text-xs text-slate-500">{{ clasificacion }}</span>
+                }
+              </td>
+              <td class="px-4 py-2 text-slate-600">{{ c.tipo }}</td>
+              <td class="px-4 py-2 text-slate-600">{{ c.naturaleza }}</td>
+              <td class="px-4 py-2 text-slate-600">
+                {{ c.aceptaMovimiento ? 'Si' : 'Agrupacion' }}
+              </td>
+              <td class="px-4 py-2">
+                @if (c.tipoCuentaReporte === 'CXC') {
+                  <span class="inline-block rounded bg-sky-100 px-2 py-0.5 text-[10px] font-medium text-sky-800">
+                    CXC
+                  </span>
+                } @else if (c.tipoCuentaReporte === 'CXP') {
+                  <span class="inline-block rounded bg-amber-100 px-2 py-0.5 text-[10px] font-medium text-amber-800">
+                    CXP
+                  </span>
+                } @else {
+                  <span class="text-slate-400">-</span>
+                }
+              </td>
+              @if (puedeCrear()) {
+                <td class="px-4 py-2 text-right">
+                  <button
+                    type="button"
+                    (click)="abrirModalEditar(c)"
+                    class="rounded-lg border border-slate-300 px-2 py-1 text-xs text-slate-700 hover:bg-slate-50"
+                  >
+                    Editar
+                  </button>
+                </td>
+              }
+            </tr>
+          }
+        </tbody>
+      </table>
+    }
+  </div>
+
+  <!-- ============================================================
+       Vista móvil/tablet: cards apiladas (< lg)
+       ============================================================ -->
+  <div class="space-y-3 lg:hidden">
+    @if (cargando()) {
+      <p class="rounded-xl border border-slate-200 bg-white p-5 text-sm text-slate-500 shadow-sm">
+        Cargando cuentas...
+      </p>
+    } @else if (errorCarga()) {
+      <p class="rounded-xl border border-slate-200 bg-white p-5 text-sm text-red-600 shadow-sm">
+        {{ errorCarga() }}
+      </p>
+    } @else if (cuentasOrdenadas().length === 0) {
+      <p class="rounded-xl border border-slate-200 bg-white p-5 text-sm text-slate-500 shadow-sm">
+        Todavia no hay cuentas.
+      </p>
+    } @else {
+      @for (c of cuentasOrdenadas(); track c.id) {
+        <div
+          class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm"
+          [class.border-l-4]="!c.aceptaMovimiento"
+          [class.border-l-slate-400]="!c.aceptaMovimiento"
+        >
+          <div class="p-3">
+            <div class="flex items-start justify-between gap-2">
+              <div class="min-w-0 flex-1">
+                <div class="flex items-center gap-2">
+                  <span class="font-mono text-xs text-slate-500">{{ c.codigo }}</span>
+                  <span
+                    class="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-medium text-slate-600"
+                  >
+                    Nivel {{ c.nivel }}
+                  </span>
+                </div>
+                <p
+                  class="mt-1 text-sm text-slate-800"
+                  [class.font-semibold]="!c.aceptaMovimiento"
+                >
+                  {{ c.nombre }}
+                </p>
+              </div>
+              @if (c.aceptaMovimiento) {
+                <span class="shrink-0 rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-medium text-emerald-800">
+                  Movimiento
+                </span>
+              } @else {
+                <span class="shrink-0 rounded-full bg-slate-200 px-2 py-0.5 text-[10px] font-medium text-slate-700">
+                  Agrupación
+                </span>
+              }
+            </div>
+
+            <div class="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-600">
+              <span><span class="text-slate-400">Tipo:</span> {{ c.tipo }}</span>
+              <span><span class="text-slate-400">Naturaleza:</span> {{ c.naturaleza }}</span>
+              @if (clasificacion104(c); as clasificacion) {
+                <span class="w-full text-slate-500">{{ clasificacion }}</span>
+              }
+              @if (c.tipoCuentaReporte === 'CXC') {
+                <span class="rounded bg-sky-100 px-1.5 py-0.5 text-[10px] font-medium text-sky-800">CXC</span>
+              } @else if (c.tipoCuentaReporte === 'CXP') {
+                <span class="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-800">CXP</span>
+              }
+            </div>
+          </div>
+
+          @if (puedeCrear()) {
+            <div class="border-t border-slate-100 p-3">
+              <button
+                type="button"
+                (click)="abrirModalEditar(c)"
+                class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-700 hover:bg-slate-50"
+              >
+                Editar
+              </button>
+            </div>
+          }
+        </div>
+      }
+    }
+  </div>
+</div>
+
+<!-- ============================================================
+     Modal Editar cuenta
+     ============================================================ -->
+@if (modalEditar(); as cuenta) {
+  <div
+    class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/50 p-0 sm:p-4"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="titulo-editar-cuenta"
+  >
+    <div class="min-h-full w-full bg-white p-4 shadow-2xl sm:my-auto sm:min-h-0 sm:max-w-lg sm:rounded-xl sm:p-6">
+      <h2 id="titulo-editar-cuenta" class="text-lg font-semibold text-slate-900">Editar cuenta</h2>
+      <p class="mt-1 text-xs text-slate-500">
+        Codigo <span class="break-all font-mono font-medium">{{ cuenta.codigo }}</span> -
+        El codigo no se puede cambiar.
+      </p>
+
+      @if (cuenta.tieneAsientos) {
+        <div class="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">
+          <strong>Atencion:</strong> Esta cuenta tiene asientos asociados.
+          El tipo y la naturaleza están bloqueados. Puedes editar el nombre, las clasificaciones
+          del 104, el reporte CxC/CxP y el estado activo/inactivo.
+        </div>
+      }
+
+      <form [formGroup]="formEdicion" (ngSubmit)="confirmarEdicion()" class="mt-4 space-y-3">
+        <div>
+          <label class="mb-1 block text-xs font-medium text-slate-600">Nombre</label>
+          <input
+            formControlName="nombre"
+            class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+          />
+        </div>
+
+        <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div>
+            <label class="mb-1 block text-xs font-medium text-slate-600">Tipo</label>
+            <select
+              formControlName="tipo"
+              class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm disabled:bg-slate-100 disabled:text-slate-500"
+            >
+              @for (t of tipos; track t) {
+                <option [value]="t">{{ t }}</option>
+              }
+            </select>
+          </div>
+          <div>
+            <label class="mb-1 block text-xs font-medium text-slate-600">Naturaleza</label>
+            <select
+              formControlName="naturaleza"
+              class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm disabled:bg-slate-100 disabled:text-slate-500"
+            >
+              <option value="DEUDORA">DEUDORA</option>
+              <option value="ACREEDORA">ACREEDORA</option>
+            </select>
+          </div>
+        </div>
+
+        <div>
+          <label class="mb-1 block text-xs font-medium text-slate-600">
+            Reporte CxC/CxP
+            <span class="text-slate-400">(opcional)</span>
+          </label>
+          <select
+            formControlName="tipoCuentaReporte"
+            class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+          >
+            <option value="">- Ninguno -</option>
+            <option value="CXC">CXC - Cuenta por cobrar</option>
+            <option value="CXP">CXP - Cuenta por pagar</option>
+          </select>
+          <p class="mt-1 text-[10px] text-slate-500">
+            Solo aplica a cuentas que aceptan movimiento. Se usa en los reportes de CxC/CxP.
+          </p>
+        </div>
+
+        <div class="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:gap-4">
+          <label class="flex items-center gap-2 text-sm text-slate-700">
+            <input
+              id="editar-acepta-movimiento"
+              type="checkbox"
+              formControlName="aceptaMovimiento"
+              class="h-4 w-4 disabled:cursor-not-allowed"
+              [attr.aria-describedby]="movimientoBloqueado(cuenta) ? 'editar-acepta-movimiento-ayuda' : null"
+            />
+            Acepta movimiento
+          </label>
+          <label class="flex items-center gap-2 text-sm text-slate-700">
+            <input type="checkbox" formControlName="activo" class="h-4 w-4" />
+            Cuenta activa
+          </label>
+        </div>
+        @if (movimientoBloqueado(cuenta)) {
+          <p id="editar-acepta-movimiento-ayuda" class="text-[11px] text-amber-700">
+            No se puede desactivar el movimiento de una cuenta que ya tiene asientos. Si ya no debe usarse,
+            márcala como inactiva.
+          </p>
+        }
+
+        <fieldset class="space-y-3 rounded-lg border border-slate-200 p-3">
+          <legend class="px-1 text-sm font-medium text-slate-800">Clasificación de IVA</legend>
+          <div>
+            <label for="editar-tarifa-iva" class="mb-1 block text-xs font-medium text-slate-600">Tarifa IVA de la base</label>
+            <select id="editar-tarifa-iva" formControlName="tarifaIva" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+              <option value="">- Sin clasificación -</option>
+              @for (tarifa of tarifasIva; track tarifa.valor) {
+                <option [value]="tarifa.valor">{{ tarifa.etiqueta }}</option>
+              }
+            </select>
+            <p class="mt-1 text-xs text-slate-500">Clasifica la base de ventas, gastos o compras de activos; no añade IVA al asiento.</p>
+          </div>
+          <div>
+            <label for="editar-tipo-cuenta-iva" class="mb-1 block text-xs font-medium text-slate-600">Tipo de cuenta IVA</label>
+            <select id="editar-tipo-cuenta-iva" formControlName="tipoCuentaIva" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+              <option value="">- Ninguno -</option>
+              <option value="IVA_VENTAS">IVA de ventas</option>
+              <option value="IVA_COMPRAS">IVA de compras</option>
+            </select>
+            <p class="mt-1 text-xs text-slate-500">Solo para la cuenta que registra el impuesto. En esa cuenta deja la tarifa de la base sin clasificación.</p>
+          </div>
+          <label for="editar-activo-fijo" class="flex items-center gap-2 text-sm text-slate-700">
+            <input id="editar-activo-fijo" type="checkbox" formControlName="esActivoFijo" class="h-4 w-4" />
+            Es activo fijo
+          </label>
+          <p class="text-xs text-slate-500">Distingue compras de activos fijos en el 104. Esta clasificación se usa cuando actualizas las fuentes del formulario.</p>
+        </fieldset>
+
+        @if (errorEdicion()) {
+          <p role="alert" class="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800">{{ errorEdicion() }}</p>
+        }
+
+        <div class="flex flex-col-reverse gap-2 pt-3 sm:flex-row sm:justify-end">
+          <button
+            type="button"
+            (click)="cerrarModalEditar()"
+            [disabled]="guardandoEdicion()"
+            class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-700 hover:bg-slate-50 sm:w-auto"
+          >
+            Cancelar
+          </button>
+          <button
+            type="submit"
+            [disabled]="guardandoEdicion()"
+            class="w-full rounded-lg bg-slate-900 px-3 py-2 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-50 sm:w-auto"
+          >
+            {{ guardandoEdicion() ? 'Guardando...' : 'Guardar cambios' }}
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+}
