@@ -97,6 +97,36 @@ describe('Pantalla de conciliación bancaria', () => {
     http.expectNone(`${API_URL}/conciliacion-bancaria`);
   });
 
+  it('envía los saldos del extracto y muestra una diferencia de USD 50', async () => {
+    await montar(sesion('CONTADOR'));
+    const c = f.componentInstance;
+    c.cuentaId.set(CUENTA);
+    c.csv.set(CSV);
+    c.fechaDesde.set('2026-10-01');
+    c.fechaHasta.set('2026-10-31');
+    c.saldoInicialBanco.set('1000,00');
+    c.saldoFinalBanco.set('1010,00');
+    c.conciliar();
+
+    const req = http.expectOne(`${API_URL}/conciliacion-bancaria`);
+    expect(req.request.body).toMatchObject({
+      fechaDesde: '2026-10-01', fechaHasta: '2026-10-31',
+      saldoInicialBanco: '1000.00', saldoFinalBanco: '1010.00',
+    });
+    req.flush({
+      cuentaId: CUENTA, totalTransaccionesBanco: 1, totalConciliadas: 1,
+      conciliados: [], pendientesEnBanco: [], pendientesEnLibros: [],
+      verificacionSaldos: {
+        fechaDesde: '2026-10-01', fechaHasta: '2026-10-31',
+        extractoConsistente: true, diferenciaInicialCentavos: '5000',
+        diferenciaFinalCentavos: '5000', coinciden: false,
+      },
+    });
+    f.detectChanges();
+    expect(texto()).toContain('Conciliación pendiente de revisión');
+    expect(texto()).toContain('Al cierre: 50,00 USD');
+  });
+
   it('envía cuentaId, csv y toleranciaDias (sin empresaId) y muestra el resultado real', async () => {
     await montar(sesion('CONTADOR'));
     const c = f.componentInstance;

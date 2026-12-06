@@ -7,6 +7,10 @@ import { ConciliacionGuardada, ConciliacionGuardadaDetalle, MapeoCsv, ResultadoC
 export interface SolicitudConciliacion {
   cuentaId: string;
   csv: string;
+  fechaDesde?: string;
+  fechaHasta?: string;
+  saldoInicialBanco?: string;
+  saldoFinalBanco?: string;
   /** Entero 0–365. Si se omite, el servidor usa 5. */
   toleranciaDias?: number;
   /** true = guarda la conciliación en el historial. */

@@ -99,6 +99,34 @@ const PASO_LISTA = 100;
           <span class="mt-1 block text-xs text-slate-500">Diferencia máxima de fecha entre banco y libros (0–365).</span>
         </label>
 
+        <div class="grid gap-3 sm:col-span-2 sm:grid-cols-2 md:col-span-4 md:grid-cols-4">
+          <p class="text-sm text-slate-600 sm:col-span-2 md:col-span-4">
+            Para verificar saldos, indica el período completo del extracto y sus saldos inicial y final.
+          </p>
+          <label class="text-sm text-slate-600">
+            Inicio del período
+            <input type="date" [ngModel]="fechaDesde()" (ngModelChange)="fechaDesde.set($event)"
+              class="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2" />
+          </label>
+          <label class="text-sm text-slate-600">
+            Fin del período
+            <input type="date" [ngModel]="fechaHasta()" (ngModelChange)="fechaHasta.set($event)"
+              class="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2" />
+          </label>
+          <label class="text-sm text-slate-600">
+            Saldo inicial del banco
+            <input type="text" inputmode="decimal" maxlength="20" [ngModel]="saldoInicialBanco()"
+              (ngModelChange)="saldoInicialBanco.set($event)" placeholder="0.00"
+              class="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2" />
+          </label>
+          <label class="text-sm text-slate-600">
+            Saldo final del banco
+            <input type="text" inputmode="decimal" maxlength="20" [ngModel]="saldoFinalBanco()"
+              (ngModelChange)="saldoFinalBanco.set($event)" placeholder="0.00"
+              class="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2" />
+          </label>
+        </div>
+
         <div class="space-y-2 sm:col-span-2 md:col-span-4">
           <div class="flex flex-wrap items-center gap-2 text-sm">
             <span class="text-slate-600">Extracto <span class="text-red-500">*</span></span>
@@ -253,6 +281,24 @@ const PASO_LISTA = 100;
           </div>
         }
 
+        <div class="rounded-lg border border-slate-200 bg-white p-3 text-sm text-slate-700" role="status">
+          @if (r.verificacionSaldos; as saldos) {
+            @if (saldos.coinciden && !r.pendientesEnBanco.length && !r.pendientesEnLibros.length) {
+              Saldos verificados y sin movimientos pendientes.
+            } @else {
+              Conciliación pendiente de revisión.
+              @if (!saldos.extractoConsistente) {
+                El saldo inicial del banco más los movimientos del CSV difiere del saldo final indicado.
+              }
+            }
+            <p>Período {{ fecha(saldos.fechaDesde) }} a {{ fecha(saldos.fechaHasta) }}.</p>
+            <p>Diferencia banco − libros al inicio: {{ importeCentavos(saldos.diferenciaInicialCentavos) }} USD.
+              Al cierre: {{ importeCentavos(saldos.diferenciaFinalCentavos) }} USD.</p>
+          } @else {
+            Resultado del cruce de movimientos. Saldos del período sin verificar.
+          }
+        </div>
+
         <!-- ===================== Resumen ===================== -->
         <section class="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4" aria-label="Resumen de la conciliación">
           <div class="rounded-xl border border-slate-200 bg-white p-3 shadow-sm">
@@ -383,10 +429,12 @@ const PASO_LISTA = 100;
                   Asientos sin reflejo en el extracto (cheques no cobrados, depósitos en tránsito, etc.). Entradas
                   {{ totalesLibros().creditos | number: '1.2-2' }} · Salidas {{ totalesLibros().debitos | number: '1.2-2' }}.
                 </p>
-                <label class="mt-1 flex items-center gap-2 text-xs text-slate-500">
-                  <input type="checkbox" [ngModel]="soloRangoExtracto()" (ngModelChange)="alCambiarRango($event)" />
-                  Ocultar movimientos fuera del rango del extracto ± tolerancia (aplica también a conciliaciones antiguas)
-                </label>
+                @if (!r.verificacionSaldos) {
+                  <label class="mt-1 flex items-center gap-2 text-xs text-slate-500">
+                    <input type="checkbox" [ngModel]="soloRangoExtracto()" (ngModelChange)="alCambiarRango($event)" />
+                    Ocultar movimientos fuera del rango del extracto ± tolerancia
+                  </label>
+                }
               </div>
               @if (pendientesLibrosVista().length) {
                 <button type="button" (click)="exportar('pendientesLibros')"
@@ -466,6 +514,10 @@ export class ConciliacionComponent {
   readonly cargandoCuentas = signal(true);
   readonly errorCuentas = signal<string | null>(null);
   readonly cuentaId = signal('');
+  readonly fechaDesde = signal('');
+  readonly fechaHasta = signal('');
+  readonly saldoInicialBanco = signal('');
+  readonly saldoFinalBanco = signal('');
   readonly toleranciaDias = signal<number | null>(5);
   readonly todasLasCuentas = signal(false);
   readonly modo = signal<'archivo' | 'pegar'>('archivo');
@@ -516,7 +568,7 @@ export class ConciliacionComponent {
   readonly pendientesLibrosVista = computed(() => {
     const r = this.resultado();
     if (!r) return [];
-    return this.soloRangoExtracto()
+    return this.soloRangoExtracto() && !r.verificacionSaldos
       ? libroDentroDelRango(r.pendientesEnLibros, this.rango(), this.toleranciaUsada())
       : r.pendientesEnLibros;
   });
@@ -726,6 +778,18 @@ export class ConciliacionComponent {
       return;
     }
 
+    const fechaDesde = this.fechaDesde();
+    const fechaHasta = this.fechaHasta();
+    const saldoInicialBanco = this.saldoInicialBanco().trim().replace(',', '.');
+    const saldoFinalBanco = this.saldoFinalBanco().trim().replace(',', '.');
+    const verificar = !!(fechaDesde || fechaHasta || saldoInicialBanco || saldoFinalBanco);
+    const importe = /^-?\d{1,16}(?:\.\d{1,2})?$/;
+    if (verificar && (!fechaDesde || !fechaHasta || fechaDesde > fechaHasta ||
+        !importe.test(saldoInicialBanco) || !importe.test(saldoFinalBanco))) {
+      this.error.set('Completa las fechas del período y los dos saldos del banco con hasta dos decimales.');
+      return;
+    }
+
     const tolerancia = this.toleranciaDias() as number;
     this.cargando.set(true);
     this.error.set(null);
@@ -742,6 +806,7 @@ export class ConciliacionComponent {
         csv: this.csv(),
         toleranciaDias: tolerancia,
         guardar: true,
+        ...(verificar && { fechaDesde, fechaHasta, saldoInicialBanco, saldoFinalBanco }),
         ...(mapeo && { mapeo }),
       })
       .pipe(takeUntilDestroyed(this.destroyRef))
@@ -764,11 +829,21 @@ export class ConciliacionComponent {
       });
   }
 
+  importeCentavos(centavos: string): string {
+    const negativo = centavos.startsWith('-');
+    const digitos = (negativo ? centavos.slice(1) : centavos).padStart(3, '0');
+    return `${negativo ? '-' : ''}${digitos.slice(0, -2)},${digitos.slice(-2)}`;
+  }
+
   nuevaConciliacion(): void {
     this.limpiarResultado();
     this.csv.set('');
     this.nombreArchivo.set('');
     this.avisoCodificacion.set('');
+    this.fechaDesde.set('');
+    this.fechaHasta.set('');
+    this.saldoInicialBanco.set('');
+    this.saldoFinalBanco.set('');
     this.error.set(null);
     this.exito.set(null);
   }

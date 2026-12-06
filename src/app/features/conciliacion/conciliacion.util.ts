@@ -33,6 +33,14 @@ export interface ParConciliado {
 export interface ResultadoConciliacion {
   /** Presente solo cuando la conciliación se guardó en el historial. */
   conciliacionId?: string;
+  verificacionSaldos?: {
+    fechaDesde: string;
+    fechaHasta: string;
+    extractoConsistente: boolean;
+    diferenciaInicialCentavos: string;
+    diferenciaFinalCentavos: string;
+    coinciden: boolean;
+  } | null;
   creadoEn?: string;
   cuentaId: string;
   totalTransaccionesBanco: number;
@@ -79,7 +87,7 @@ export interface ConciliacionGuardadaDetalle extends ConciliacionGuardada {
 }
 
 export const ETIQUETA_ESTADO: Record<ConciliacionGuardada['estado'], string> = {
-  COMPLETA: 'Completa',
+  COMPLETA: 'Sin pendientes de movimientos',
   CON_PENDIENTES: 'Con pendientes',
 };
 
