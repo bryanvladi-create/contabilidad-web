@@ -419,6 +419,13 @@ export class ShellComponent {
         },
         {
           tipo: 'link',
+          etiqueta: 'IVA / Formulario 104',
+          ruta: '/formulario-104',
+          listo: true,
+          rolesPermitidos: ['ADMIN', 'CONTADOR', 'AUDITOR', 'AUDITOR_INTERNO', 'AUDITOR_EXTERNO', 'LECTURA'],
+        },
+        {
+          tipo: 'link',
           etiqueta: 'Conciliación bancaria',
           ruta: '/conciliacion-bancaria',
           listo: true,

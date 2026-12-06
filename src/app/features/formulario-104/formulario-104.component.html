@@ -1,0 +1,196 @@
+<div class="space-y-5">
+  <header>
+    <h1 class="text-xl font-semibold text-slate-900">IVA / Formulario 104</h1>
+    <p class="text-sm text-slate-600">Consulta el IVA contabilizado y revisa los importes antes de preparar la declaración en el SRI.</p>
+  </header>
+
+  <form (ngSubmit)="consultar()" class="flex flex-wrap items-end gap-3 rounded-xl border border-slate-200 bg-white p-4">
+    <label class="text-sm font-medium text-slate-700">
+      Período mensual
+      <input type="month" name="periodo" required [ngModel]="periodo" (ngModelChange)="cambiarPeriodo($event)"
+        [disabled]="ocupado() !== null" class="mt-1 block rounded-lg border border-slate-300 px-3 py-2" />
+    </label>
+    <button type="submit" [disabled]="!periodo || ocupado() !== null"
+      class="rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white disabled:opacity-50">
+      {{ ocupado() === 'resumen' ? 'Consultando…' : 'Consultar contabilidad' }}
+    </button>
+  </form>
+
+  @if (error()) {
+    <p role="alert" class="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">{{ error() }}</p>
+  }
+
+  @if (resumen(); as datos) {
+    <section class="space-y-3 rounded-xl border border-slate-200 bg-white p-4">
+      <h2 class="font-semibold text-slate-900">IVA contabilizado · {{ datos.periodo }}</h2>
+      @if (datos.cuentas.length) {
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-sm">
+            <thead class="border-b border-slate-200 text-slate-600">
+              <tr><th class="p-2">Cuenta</th><th class="p-2">Tipo</th><th class="p-2 text-right">Debe</th>
+                <th class="p-2 text-right">Haber</th><th class="p-2 text-right">Neto</th><th class="p-2">Detalle</th></tr>
+            </thead>
+            <tbody>
+              @for (fila of datos.cuentas; track fila.id) {
+                <tr class="border-b border-slate-100">
+                  <td class="p-2">{{ fila.codigo }} · {{ fila.nombre }}</td>
+                  <td class="p-2">{{ fila.tipo === 'IVA_COMPRAS' ? 'Compras' : 'Ventas' }}</td>
+                  <td class="p-2 text-right tabular-nums">{{ fila.debe }}</td>
+                  <td class="p-2 text-right tabular-nums">{{ fila.haber }}</td>
+                  <td class="p-2 text-right tabular-nums">{{ fila.neto }}</td>
+                  <td class="p-2"><button type="button" (click)="verMovimientos(fila)" [disabled]="ocupado() !== null"
+                    class="text-sky-800 underline disabled:opacity-50">Ver asientos ({{ fila.movimientos }})</button></td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+        <p class="text-xs text-slate-600">Movimientos confirmados de cuentas clasificadas como IVA, sin reversiones ni cierres. Importes en USD.</p>
+      } @else {
+        <p role="status" class="text-sm text-slate-700">La empresa no tiene cuentas clasificadas como IVA de compras o de ventas.</p>
+      }
+    </section>
+  }
+
+  @if (cuenta(); as seleccionada) {
+    @if (detalle(); as detalleCuenta) {
+      <section class="space-y-3 rounded-xl border border-slate-200 bg-white p-4">
+        <h2 class="font-semibold text-slate-900">Asientos de {{ seleccionada.codigo }} · {{ seleccionada.nombre }}</h2>
+        @if (detalleCuenta.movimientos.length) {
+          <div class="overflow-x-auto">
+            <table class="w-full text-left text-sm">
+              <thead class="border-b border-slate-200 text-slate-600">
+                <tr><th class="p-2">Fecha</th><th class="p-2">Asiento</th><th class="p-2">Glosa</th>
+                  <th class="p-2 text-right">Debe</th><th class="p-2 text-right">Haber</th></tr>
+              </thead>
+              <tbody>
+                @for (linea of detalleCuenta.movimientos; track linea.id) {
+                  <tr class="border-b border-slate-100">
+                    <td class="p-2">{{ linea.fecha }}</td><td class="p-2">{{ linea.numero }}</td><td class="p-2">{{ linea.glosa }}</td>
+                    <td class="p-2 text-right tabular-nums">{{ linea.debe }}</td><td class="p-2 text-right tabular-nums">{{ linea.haber }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        } @else {
+          <p role="status" class="text-sm text-slate-700">Sin movimientos confirmados en este período.</p>
+        }
+        @if (detalleCuenta.pagina > 1 || detalleCuenta.hayMas) {
+          <nav class="flex gap-3 text-sm" aria-label="Paginación de asientos">
+            <button type="button" (click)="verMovimientos(seleccionada, detalleCuenta.pagina - 1)"
+              [disabled]="detalleCuenta.pagina === 1 || ocupado() !== null" class="text-sky-800 underline disabled:opacity-50">Anterior</button>
+            <span>Página {{ detalleCuenta.pagina }}</span>
+            <button type="button" (click)="verMovimientos(seleccionada, detalleCuenta.pagina + 1)"
+              [disabled]="!detalleCuenta.hayMas || ocupado() !== null" class="text-sky-800 underline disabled:opacity-50">Siguiente</button>
+          </nav>
+        }
+      </section>
+    } @else if (ocupado() === 'detalle') {
+      <p role="status" class="text-sm text-slate-600">Consultando los asientos…</p>
+    }
+  }
+
+  <section class="space-y-3 rounded-xl border border-slate-200 bg-white p-4">
+    <h2 class="font-semibold text-slate-900">Auxiliar de la declaración</h2>
+    <p class="text-sm text-slate-600">Carga o pega los datos normalizados de tus comprobantes para revisar las bases y los casilleros del período. Consulta la
+      <a class="text-sky-800 underline" href="https://www.sri.gob.ec/formularios-e-instructivos" rel="noopener noreferrer" target="_blank">guía del SRI</a>.
+    </p>
+    <div class="flex flex-wrap items-end gap-3">
+      <label class="block text-sm font-medium text-slate-700">
+        Archivo JSON
+        <input type="file" accept=".json,application/json" (change)="abrirJson($event)" [disabled]="ocupado() !== null"
+          class="mt-1 block max-w-full text-sm" />
+      </label>
+      <button type="button" (click)="usarEjemplo()" [disabled]="!periodo || !!json.trim() || ocupado() !== null"
+        class="rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700 disabled:opacity-50">
+        Usar ejemplo
+      </button>
+    </div>
+    <label class="block text-sm font-medium text-slate-700">
+      Comprobantes en JSON
+      <textarea [ngModel]="json" (ngModelChange)="cambiarJson($event)" [disabled]="ocupado() !== null"
+        rows="6" class="mt-1 block w-full rounded-lg border border-slate-300 p-3 font-mono text-sm"></textarea>
+    </label>
+    <button type="button" (click)="previsualizar()" [disabled]="!periodo || !json.trim() || ocupado() !== null"
+      class="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 disabled:opacity-50">
+      {{ ocupado() === 'vista' ? 'Revisando…' : 'Revisar comprobantes' }}
+    </button>
+
+    @if (vista(); as borrador) {
+      <h3 class="font-medium text-slate-900">Vista previa · {{ borrador.periodo }}</h3>
+      @if (borrador.basesBrutas.length) {
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-sm">
+            <thead class="border-b border-slate-200 text-slate-600">
+              <tr><th class="p-2">Casillero de origen</th><th class="p-2 text-right">Base bruta</th><th class="p-2 text-right">IVA documental bruto</th>
+                <th class="p-2 text-right">Base neta</th><th class="p-2 text-right">IVA documental neto</th></tr>
+            </thead>
+            <tbody>
+              @for (fila of borrador.basesBrutas; track fila.casilleroBase; let i = $index) {
+                <tr class="border-b border-slate-100">
+                  <td class="p-2">{{ fila.casilleroBase }}</td><td class="p-2 text-right tabular-nums">{{ fila.base }}</td>
+                  <td class="p-2 text-right tabular-nums">{{ fila.ivaDeclaradoEnDocumentos }}</td>
+                  <td class="p-2 text-right tabular-nums">{{ borrador.basesNetas[i].baseNeta }}</td>
+                  <td class="p-2 text-right tabular-nums">{{ borrador.basesNetas[i].ivaNetoEnDocumentos }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+      @if (borrador.notasAplicadas.length) {
+        <h4 class="text-sm font-semibold">Notas de crédito aplicadas</h4>
+        <ul class="list-inside list-disc text-sm">
+          @for (nota of borrador.notasAplicadas; track $index) {
+            <li>{{ nota.referencia }} · Factura {{ nota.referenciaFactura }} · Base {{ nota.base }} · IVA {{ nota.iva }}</li>
+          }
+        </ul>
+      }
+      @if (borrador.insumosLiquidacion; as insumos) {
+        <h4 class="text-sm font-semibold">Datos para la liquidación</h4>
+        <dl class="grid grid-cols-2 gap-2 text-sm sm:grid-cols-4">
+          @for (codigo of casilleros(insumos); track codigo) {
+            <div class="rounded border border-slate-200 p-2"><dt class="text-slate-600">Casillero {{ codigo }}</dt><dd>{{ insumos[codigo].valor }}</dd></div>
+          }
+        </dl>
+      }
+      @if (borrador.liquidacionOrdinaria; as liquidacion) {
+        <h4 class="text-sm font-semibold">Estimación de liquidación ordinaria</h4>
+        @if (liquidacion.estado === 'PENDIENTE') {
+          <ul class="list-inside list-disc text-sm text-amber-800">
+            @for (motivo of liquidacion.motivos; track motivo) { <li>{{ motivo }}</li> }
+          </ul>
+        }
+        @if (liquidacion.casillerosEstimados; as cas) {
+          <dl class="grid grid-cols-2 gap-2 text-sm sm:grid-cols-4">
+            @for (codigo of casilleros(cas); track codigo) {
+              <div class="rounded border border-slate-200 p-2"><dt class="text-slate-600">Casillero {{ codigo }}</dt><dd>{{ cas[codigo] }}</dd></div>
+            }
+          </dl>
+          <p class="text-sm">Saldo a favor: {{ liquidacion.saldoTotalFavor }} USD.</p>
+          @if (liquidacion.desglosePendiente) { <p class="text-sm text-amber-800">{{ liquidacion.desglosePendiente }}</p> }
+        }
+        @if (liquidacion.cotejoBorrador; as cotejo) {
+          <p class="text-sm font-medium">{{ cotejo.estado === 'CONSISTENTE' ? 'Cotejo consistente con el borrador informado' : 'El borrador informado presenta diferencias' }}</p>
+          @if (cotejo.reparto === 'LIMITES_Y_TOTAL') { <p class="text-xs text-slate-600">El cotejo del reparto comprueba límites y total.</p> }
+          <ul class="list-inside list-disc text-sm text-amber-800">
+            @for (diferencia of cotejo.diferencias; track $index) {
+              <li>{{ diferencia.casillero }} · Informado {{ diferencia.informado }} ·
+                {{ diferencia.esperado !== undefined ? 'Esperado ' + diferencia.esperado : 'Máximo ' + diferencia.maximoDisponible }}</li>
+            }
+          </ul>
+        }
+      }
+      @if (borrador.pendientes.length) {
+        <h4 class="text-sm font-semibold text-amber-900">Operaciones pendientes de revisión</h4>
+        <ul class="list-inside list-disc text-sm text-amber-800">
+          @for (pendiente of borrador.pendientes; track $index) {
+            <li>{{ pendiente.referencia }} · {{ pendiente.motivo }}</li>
+          }
+        </ul>
+      }
+      <p class="text-xs text-slate-600">Verifica los importes de esta vista previa en el formulario oficial antes de declarar.</p>
+    }
+  </section>
+</div>
