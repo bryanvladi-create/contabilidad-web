@@ -36,6 +36,12 @@ interface SesionResponse {
   empresas: EmpresaAcceso[];
 }
 
+export interface ConfiguracionMfa {
+  configuracion: string;
+  claveConfiguracion: string;
+  venceEn: string;
+}
+
 const TOKEN_KEY = 'cg_token';
 const USUARIO_KEY = 'cg_usuario';
 const EMPRESAS_KEY = 'cg_empresas';
@@ -71,10 +77,23 @@ export class AuthService {
     return this.token();
   }
 
-  login(email: string, password: string) {
+  login(email: string, password: string, codigoMfa?: string) {
     return this.http
-      .post<SesionResponse>(`${API_URL}/auth/login`, { email, password })
+      .post<SesionResponse>(`${API_URL}/auth/login`, { email, password, ...(codigoMfa ? { codigoMfa } : {}) })
       .pipe(tap((respuesta) => this.guardarSesion(respuesta)));
+  }
+
+  estadoMfa() {
+    return this.http.get<{ disponible: boolean; activo: boolean }>(`${API_URL}/auth/mfa`);
+  }
+
+  prepararMfa(passwordActual: string) {
+    return this.http.post<ConfiguracionMfa>(`${API_URL}/auth/mfa/preparar`, { passwordActual });
+  }
+
+  activarMfa(configuracion: string, codigoMfa: string) {
+    return this.http.post<{ mensaje: string }>(`${API_URL}/auth/mfa/activar`, { configuracion, codigoMfa })
+      .pipe(tap(({ mensaje }) => this.cerrarSesionConAviso({ tipo: 'exito', motivo: 'otro', mensaje })));
   }
 
   cambiarEmpresa(empresaId: string) {

@@ -4,6 +4,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { NonNullableFormBuilder, ReactiveFormsModule, ValidatorFn, Validators } from '@angular/forms';
 import { AuthService } from '../../core/auth.service';
 import { etiquetaRol } from '../../core/roles.util';
+import { SegundoFactorComponent } from './segundo-factor.component';
 
 /** El servidor acepta hasta 72 bytes UTF-8 en la contraseña (límite de bcrypt): los caracteres con tilde o emoji ocupan más de uno. */
 function maxBytesUtf8(max: number): ValidatorFn {
@@ -12,7 +13,7 @@ function maxBytesUtf8(max: number): ValidatorFn {
 
 @Component({
   selector: 'app-mi-perfil',
-  imports: [ReglasClaveComponent, ReactiveFormsModule],
+  imports: [ReglasClaveComponent, ReactiveFormsModule, SegundoFactorComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="max-w-2xl space-y-6">
@@ -179,9 +180,8 @@ function maxBytesUtf8(max: number): ValidatorFn {
         </form>
       </section>
 
-      <!-- ============================================================
-           Sesiones
-           ============================================================ -->
+      <app-segundo-factor />
+
       <section class="rounded-xl border border-slate-200 bg-white shadow-sm" data-testid="seccion-sesiones">
         <header class="border-b border-slate-100 px-4 py-3 sm:px-5">
           <h3 class="text-sm font-semibold text-slate-800">Sesiones</h3>

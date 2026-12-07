@@ -39,6 +39,7 @@ describe('MiPerfilComponent — sesiones y cambio de contraseña', () => {
     navegar = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
     f = TestBed.createComponent(MiPerfilComponent);
     f.detectChanges();
+    http.expectOne(`${API_URL}/auth/mfa`).flush({ disponible: false, activo: false });
   }
 
   const el = () => f.nativeElement as HTMLElement;
