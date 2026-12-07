@@ -1,3 +1,4 @@
+import { EsqueletoComponent } from '../../shared/esqueleto.component';
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, signal } from '@angular/core';
@@ -8,7 +9,7 @@ import { AuthService } from '../../core/auth.service';
 import { puedeEditar } from '../../core/permisos.util';
 import { RelojService } from '../../core/reloj.service';
 import { PlanCuenta, PlanCuentasService } from '../plan-cuentas/plan-cuentas.service';
-import { ConciliacionService } from './conciliacion.service';
+import { ConciliacionService, SolicitudConciliacion } from './conciliacion.service';
 import {
   ConciliacionGuardada,
   ENCABEZADO_CSV,
@@ -36,7 +37,7 @@ const PASO_LISTA = 100;
 @Component({
   selector: 'app-conciliacion',
   standalone: true,
-  imports: [FormsModule, DecimalPipe, DatePipe, RouterLink],
+  imports: [EsqueletoComponent, FormsModule, DecimalPipe, DatePipe, RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="space-y-4">
@@ -44,12 +45,12 @@ const PASO_LISTA = 100;
         <div>
           <h1 class="text-xl font-semibold text-slate-900">Conciliación bancaria</h1>
           <p class="text-sm text-slate-500">
-            Compara un extracto bancario en CSV con los asientos confirmados de una cuenta. Cada conciliación se guarda
-            en el historial con el resultado de ese momento; nunca crea ni modifica asientos por sí sola.
+            Compara un extracto bancario en CSV con los asientos confirmados de una cuenta. Revisa el extracto y el cruce de movimientos antes de guardar el resultado en el historial.
           </p>
         </div>
         @if (resultado()) {
           <button type="button" (click)="nuevaConciliacion()"
+            [disabled]="cargando() || leyendoArchivo()"
             class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-700 hover:bg-slate-50 sm:w-auto">
             Nueva conciliación
           </button>
@@ -64,7 +65,7 @@ const PASO_LISTA = 100;
       }
 
       <!-- ===================== Formulario ===================== -->
-      <fieldset [disabled]="!puedeConciliar() || cargando()"
+      <fieldset [disabled]="!puedeConciliar() || cargando() || leyendoArchivo()"
         class="grid grid-cols-1 gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:grid-cols-2 md:grid-cols-4">
         <label class="text-sm sm:col-span-2 md:col-span-3">
           <span class="block text-slate-600">Cuenta de banco <span class="text-red-500">*</span></span>
@@ -93,7 +94,7 @@ const PASO_LISTA = 100;
 
         <label class="text-sm">
           <span class="block text-slate-600">Tolerancia (días)</span>
-          <input id="tolerancia-dias" type="number" min="0" max="365" step="1" [ngModel]="toleranciaDias()"
+          <input id="tolerancia-dias" type="number" inputmode="numeric" min="0" max="365" step="1" [ngModel]="toleranciaDias()"
             (ngModelChange)="toleranciaDias.set($event)"
             class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm disabled:bg-slate-50" />
           <span class="mt-1 block text-xs text-slate-500">Diferencia máxima de fecha entre banco y libros (0–365).</span>
@@ -202,7 +203,7 @@ const PASO_LISTA = 100;
           <button type="button" id="btn-conciliar" (click)="conciliar()"
             [disabled]="cargando() || !puedeConciliar() || !cuentaId()"
             class="w-full rounded-lg bg-slate-900 px-3 py-2 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-50 sm:w-auto">
-            {{ cargando() ? 'Conciliando...' : 'Conciliar' }}
+            {{ cargando() ? 'Procesando…' : 'Revisar extracto' }}
           </button>
         </div>
       </fieldset>
@@ -212,6 +213,45 @@ const PASO_LISTA = 100;
           {{ error() }}
           <button type="button" class="ml-2 underline" (click)="error.set(null)">cerrar</button>
         </div>
+      }
+      @if (revision(); as revision) {
+        <section aria-label="Vista previa del extracto" class="space-y-3 rounded-xl border border-sky-200 bg-white p-4">
+          <h2 class="font-semibold text-slate-900">Vista previa del extracto</h2>
+          <p class="text-sm text-slate-700">{{ revision.resultado.totalTransaccionesBanco }} movimientos leídos ·
+            {{ revision.resultado.totalConciliadas }} conciliados · {{ revision.resultado.pendientesEnBanco.length }} pendientes en el banco</p>
+          @if (revision.resultado.importacion; as importacion) {
+            <dl class="flex flex-wrap gap-x-5 gap-y-2 text-sm">
+              @for (columna of importacion.columnas; track columna.campo) {
+                <div><dt class="font-medium text-slate-700">{{ etiquetaColumna[columna.campo] }}</dt>
+                  <dd>{{ columna.encabezado }} (columna {{ columna.numero }})</dd></div>
+              }
+            </dl>
+          }
+          @if (muestraRevision().length) {
+            <div class="overflow-x-auto">
+              <table class="w-full text-left text-sm">
+                <thead class="border-b border-slate-200 text-slate-600">
+                  <tr><th class="p-2">Fecha</th><th class="p-2">Descripción</th><th class="p-2">Tipo</th><th class="p-2 text-right">Importe</th></tr>
+                </thead>
+                <tbody>
+                  @for (fila of muestraRevision(); track $index) {
+                    <tr class="border-b border-slate-100">
+                      <td class="p-2">{{ fecha(fila.fecha) }}</td><td class="p-2">{{ fila.descripcion }}</td>
+                      <td class="p-2">{{ etiquetaTipo(fila.tipo) }}</td><td class="p-2 text-right">{{ fila.monto | number:'1.2-2' }}</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          }
+          @if (!revisionVigente()) {
+            <p role="status" class="text-sm text-amber-800">Cambiaste el extracto o sus filtros. Vuelve a revisar antes de guardar.</p>
+          } @else {
+            <p class="text-xs text-slate-600">Al guardar, se vuelve a cruzar el extracto con los asientos vigentes.</p>
+          }
+          <button type="button" (click)="guardarRevision()" [disabled]="cargando() || !revisionVigente() || !puedeConciliar()"
+            class="rounded-lg bg-slate-900 px-3 py-2 text-sm font-medium text-white disabled:opacity-50">Guardar conciliación</button>
+        </section>
       }
       @if (exito()) {
         <div class="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800" role="status">{{ exito() }}</div>
@@ -389,7 +429,11 @@ const PASO_LISTA = 100;
               <p class="text-sm text-slate-600">
                 Movimientos del banco sin asiento: posibles cargos o abonos no contabilizados. Entradas
                 {{ totalesBanco().creditos | number: '1.2-2' }} · Salidas {{ totalesBanco().debitos | number: '1.2-2' }}.
-                «Crear asiento» abre el libro diario con la línea bancaria precargada; elige la contrapartida y confirma.
+                @if (revision()) {
+                  Guarda la conciliación para preparar un asiento desde un movimiento pendiente.
+                } @else {
+                  «Crear asiento» abre el libro diario con la línea bancaria precargada para que elijas la contrapartida.
+                }
               </p>
               @if (r.pendientesEnBanco.length) {
                 <button type="button" (click)="exportar('pendientesBanco')"
@@ -409,7 +453,7 @@ const PASO_LISTA = 100;
                       <td class="px-3 py-2 text-slate-600">{{ etiquetaTipo(p.tipo) }}</td>
                       <td class="px-3 py-2 text-right font-mono text-slate-800">{{ p.monto | number: '1.2-2' }}</td>
                       <td class="px-3 py-2 text-right">
-                        <button type="button" data-testid="crear-asiento" (click)="crearAsiento(p)" [disabled]="!puedeConciliar()"
+                        <button type="button" data-testid="crear-asiento" (click)="crearAsiento(p)" [disabled]="!puedeConciliar() || !!revision()"
                           class="rounded-lg border border-slate-300 px-2 py-1 text-xs text-slate-700 hover:bg-slate-50 disabled:opacity-50">Crear asiento</button>
                       </td>
                     </tr>
@@ -474,7 +518,9 @@ const PASO_LISTA = 100;
             </button>
           </div>
         }
-      } @else if (!cargando()) {
+      } @else if (cargando()) {
+        <app-esqueleto texto="Conciliando los movimientos…" />
+      } @else {
         <div class="rounded-xl border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-500">
           Elige la cuenta, carga el extracto en CSV y presiona <strong>Conciliar</strong>.
         </div>
@@ -525,6 +571,23 @@ export class ConciliacionComponent {
   readonly nombreArchivo = signal('');
   readonly avisoCodificacion = signal('');
   readonly cargando = signal(false);
+  readonly leyendoArchivo = signal(false);
+  readonly revision = signal<{ solicitud: SolicitudConciliacion; resultado: ResultadoConciliacion } | null>(null);
+  readonly etiquetaColumna = { fecha: 'Fecha', descripcion: 'Descripción', monto: 'Monto', tipo: 'Tipo', debito: 'Débito', credito: 'Crédito' };
+  readonly muestraRevision = computed(() => {
+    const resultado = this.revision()?.resultado;
+    return resultado?.importacion?.muestra ?? [
+      ...(resultado?.conciliados.slice(0, 5).map((par) => par.banco) ?? []),
+      ...(resultado?.pendientesEnBanco.slice(0, 5) ?? []),
+    ].slice(0, 5);
+  });
+  readonly revisionVigente = computed(() => {
+    const anterior = this.revision()?.solicitud;
+    if (!anterior) return false;
+    const { csv, ...opciones } = this.prepararSolicitud();
+    const { csv: csvAnterior, ...opcionesAnteriores } = anterior;
+    return csv === csvAnterior && JSON.stringify(opciones) === JSON.stringify(opcionesAnteriores);
+  });
   readonly error = signal<string | null>(null);
   readonly exito = signal<string | null>(null);
   readonly resultado = signal<ResultadoConciliacion | null>(null);
@@ -640,7 +703,8 @@ export class ConciliacionComponent {
 
   /** Abre una conciliación guardada: muestra exactamente el resultado almacenado. */
   abrir(h: ConciliacionGuardada): void {
-    if (this.abriendoId()) return;
+    if (this.abriendoId() || this.cargando()) return;
+    this.revision.set(null);
     this.abriendoId.set(h.id);
     this.error.set(null);
     this.api
@@ -691,7 +755,7 @@ export class ConciliacionComponent {
   /** Abre el libro diario con el movimiento precargado; no crea el asiento automáticamente. */
   crearAsiento(p: TransaccionBancaria): void {
     const r = this.resultado();
-    if (!r || !this.puedeConciliar()) return;
+    if (!r || this.revision() || !this.puedeConciliar()) return;
     void this.router.navigate(['/libro-diario'], {
       state: {
         prefillAsientoBanco: {
@@ -707,6 +771,7 @@ export class ConciliacionComponent {
   }
 
   private limpiarResultado(): void {
+    this.revision.set(null);
     this.resultado.set(null);
     this.guardadaId.set(null);
     this.vistaGuardada.set(null);
@@ -734,6 +799,7 @@ export class ConciliacionComponent {
     const input = evento.target as HTMLInputElement;
     const archivo = input.files?.[0];
     this.avisoCodificacion.set('');
+    this.limpiarResultado();
     if (!archivo) {
       this.csv.set('');
       this.nombreArchivo.set('');
@@ -746,6 +812,7 @@ export class ConciliacionComponent {
       this.error.set('El archivo supera el máximo de 1 MiB.');
       return;
     }
+    this.leyendoArchivo.set(true);
     try {
       const { texto, codificacion } = decodificarCsv(await archivo.arrayBuffer());
       this.csv.set(texto);
@@ -758,11 +825,33 @@ export class ConciliacionComponent {
       this.csv.set('');
       this.nombreArchivo.set('');
       this.error.set('No se pudo leer el archivo.');
+    } finally {
+      this.leyendoArchivo.set(false);
     }
   }
 
+  private prepararSolicitud(): SolicitudConciliacion {
+    const fechaDesde = this.fechaDesde();
+    const fechaHasta = this.fechaHasta();
+    const saldoInicialBanco = this.saldoInicialBanco().trim().replace(',', '.');
+    const saldoFinalBanco = this.saldoFinalBanco().trim().replace(',', '.');
+    const verificar = !!(fechaDesde || fechaHasta || saldoInicialBanco || saldoFinalBanco);
+    const mapeo = construirMapeo({
+      formatoFecha: this.formatoFecha(),
+      montoConSigno: this.montoConSigno(),
+      columnas: this.columnas(),
+    });
+    return {
+      cuentaId: this.cuentaId(), csv: this.csv(), toleranciaDias: this.toleranciaDias() ?? undefined,
+      ...(verificar && { fechaDesde, fechaHasta, saldoInicialBanco, saldoFinalBanco }),
+      ...(mapeo && { mapeo }),
+    };
+  }
+
   conciliar(): void {
-    if (this.cargando() || !this.puedeConciliar()) return;
+    if (this.cargando() || this.leyendoArchivo() || this.abriendoId() || !this.puedeConciliar()) return;
+    this.limpiarResultado();
+    this.exito.set(null);
     if (!this.cuentaId()) {
       this.error.set('Selecciona la cuenta de banco.');
       return;
@@ -778,49 +867,41 @@ export class ConciliacionComponent {
       return;
     }
 
-    const fechaDesde = this.fechaDesde();
-    const fechaHasta = this.fechaHasta();
-    const saldoInicialBanco = this.saldoInicialBanco().trim().replace(',', '.');
-    const saldoFinalBanco = this.saldoFinalBanco().trim().replace(',', '.');
-    const verificar = !!(fechaDesde || fechaHasta || saldoInicialBanco || saldoFinalBanco);
+    const solicitud = this.prepararSolicitud();
+    const { fechaDesde, fechaHasta, saldoInicialBanco, saldoFinalBanco } = solicitud;
     const importe = /^-?\d{1,16}(?:\.\d{1,2})?$/;
-    if (verificar && (!fechaDesde || !fechaHasta || fechaDesde > fechaHasta ||
-        !importe.test(saldoInicialBanco) || !importe.test(saldoFinalBanco))) {
+    if (fechaDesde !== undefined && (!fechaDesde || !fechaHasta || fechaDesde > fechaHasta ||
+        !importe.test(saldoInicialBanco ?? '') || !importe.test(saldoFinalBanco ?? ''))) {
       this.error.set('Completa las fechas del período y los dos saldos del banco con hasta dos decimales.');
       return;
     }
+    this.enviarConciliacion(solicitud, false);
+  }
 
-    const tolerancia = this.toleranciaDias() as number;
+  guardarRevision(): void {
+    const revision = this.revision();
+    if (!revision || !this.revisionVigente() || this.cargando() || !this.puedeConciliar()) return;
+    this.enviarConciliacion(revision.solicitud, true);
+  }
+
+  private enviarConciliacion(solicitud: SolicitudConciliacion, guardar: boolean): void {
     this.cargando.set(true);
     this.error.set(null);
     this.exito.set(null);
-    const mapeo = construirMapeo({
-      formatoFecha: this.formatoFecha(),
-      montoConSigno: this.montoConSigno(),
-      columnas: this.columnas(),
-    });
-
-    this.api
-      .conciliar({
-        cuentaId: this.cuentaId(),
-        csv: this.csv(),
-        toleranciaDias: tolerancia,
-        guardar: true,
-        ...(verificar && { fechaDesde, fechaHasta, saldoInicialBanco, saldoFinalBanco }),
-        ...(mapeo && { mapeo }),
-      })
+    this.api.conciliar({ ...solicitud, guardar })
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (r) => {
           this.resultado.set(r);
-          this.toleranciaUsada.set(tolerancia);
+          this.toleranciaUsada.set(solicitud.toleranciaDias ?? 5);
+          this.revision.set(guardar ? null : { solicitud, resultado: r });
           this.guardadaId.set(r.conciliacionId ?? null);
           this.vistaGuardada.set(null);
           this.pestana.set('conciliados');
           this.limite.set(PASO_LISTA);
           this.cargando.set(false);
           if (r.conciliacionId) this.exito.set('Conciliación guardada en el historial.');
-          this.cargarHistorial();
+          if (guardar) this.cargarHistorial();
         },
         error: (err: HttpErrorResponse) => {
           this.error.set(mensajeError(err));
@@ -836,6 +917,7 @@ export class ConciliacionComponent {
   }
 
   nuevaConciliacion(): void {
+    if (this.cargando()) return;
     this.limpiarResultado();
     this.csv.set('');
     this.nombreArchivo.set('');

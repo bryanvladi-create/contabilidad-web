@@ -50,7 +50,7 @@ describe('Pantalla de conciliación bancaria', () => {
   const texto = () => el().textContent ?? '';
 
   const HISTORIAL = `${API_URL}/conciliacion-bancaria/historial`;
-  /** El componente pide el historial al abrirse y después de cada conciliación: se responde vacío salvo que el test lo pida. */
+  /** El componente pide el historial al abrirse y después de guardar una conciliación: se responde vacío salvo que el test lo pida. */
   afterEach(() => {
     http?.match((r) => r.method === 'GET' && r.url === HISTORIAL).forEach((r) => r.flush([]));
     http?.verify();
@@ -129,6 +129,7 @@ describe('Pantalla de conciliación bancaria', () => {
 
   it('envía cuentaId, csv y toleranciaDias (sin empresaId) y muestra el resultado real', async () => {
     await montar(sesion('CONTADOR'));
+    http.expectOne({ method: 'GET', url: HISTORIAL }).flush([]);
     const c = f.componentInstance;
     c.cuentaId.set(CUENTA);
     c.csv.set(CSV);
@@ -138,7 +139,7 @@ describe('Pantalla de conciliación bancaria', () => {
     c.conciliar(); // doble clic: no duplica la solicitud
     const req = http.expectOne(`${API_URL}/conciliacion-bancaria`);
     expect(req.request.method).toBe('POST');
-    expect(req.request.body).toEqual({ cuentaId: CUENTA, csv: CSV, toleranciaDias: 3, guardar: true });
+    expect(req.request.body).toEqual({ cuentaId: CUENTA, csv: CSV, toleranciaDias: 3, guardar: false });
     const respuesta: ResultadoConciliacion = {
       cuentaId: CUENTA, totalTransaccionesBanco: 3, totalConciliadas: 1,
       conciliados: [{
@@ -155,6 +156,16 @@ describe('Pantalla de conciliación bancaria', () => {
       ],
     };
     req.flush(respuesta);
+    http.expectNone({ method: 'GET', url: `${API_URL}/conciliacion-bancaria/historial` });
+    c.toleranciaDias.set(4);
+    c.guardarRevision();
+    http.expectNone({ method: 'POST', url: `${API_URL}/conciliacion-bancaria` });
+    c.toleranciaDias.set(3);
+    c.guardarRevision();
+    const guardar = http.expectOne({ method: 'POST', url: `${API_URL}/conciliacion-bancaria` });
+    expect(guardar.request.body).toEqual({ cuentaId: CUENTA, csv: CSV, toleranciaDias: 3, guardar: true });
+    guardar.flush({ ...respuesta, conciliacionId: 'guardada' });
+    http.expectOne({ method: 'GET', url: `${API_URL}/conciliacion-bancaria/historial` }).flush([]);
     f.detectChanges();
 
     expect(c.cargando()).toBe(false);
@@ -364,7 +375,7 @@ describe('Pantalla de conciliación bancaria', () => {
       c.conciliar();
       const req = http.expectOne(POST_CONCILIAR);
       expect(req.request.method).toBe('POST');
-      expect(req.request.body).toMatchObject({ cuentaId: CUENTA, guardar: true });
+      expect(req.request.body).toMatchObject({ cuentaId: CUENTA, guardar: false });
       req.flush({ message: 'Tu rol no tiene permiso para realizar esta operación' }, { status: 403, statusText: 'Forbidden' });
       f.detectChanges();
       expect(c.cargando()).toBe(false);

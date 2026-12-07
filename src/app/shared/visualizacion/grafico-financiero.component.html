@@ -1,0 +1,118 @@
+<figure class="min-w-0 rounded-2xl border border-slate-300 bg-white p-4 sm:p-5">
+  <figcaption class="mb-3">
+    <h3 class="font-semibold text-institucional">{{ titulo() }}</h3>
+    @if (descripcion()) { <p class="mt-1 text-xs text-slate-700">{{ descripcion() }}</p> }
+  </figcaption>
+  @if (tieneDatos()) {
+    @switch (tipoVisible()) {
+      @case ('horizontal') {
+        <ul class="space-y-3">
+          @for (fila of filas(); track $index) {
+            <li class="space-y-1">
+              @if (fila.id; as id) {
+                <button type="button" (click)="detalle.emit(id)" class="text-left text-sm font-medium text-petroleo-oscuro underline">
+                  {{ fila.detalleEtiqueta ?? fila.etiqueta }}
+                </button>
+              } @else {
+                <span class="text-sm font-medium">{{ fila.detalleEtiqueta ?? fila.etiqueta }}</span>
+              }
+              @for (valor of fila.valores; track $index; let s = $index) {
+                @let exacto = fila.importesExactos?.[s];
+                <div class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 text-xs">
+                  @if (series().length > 1) {
+                    <span class="col-span-2 text-slate-600">{{ series()[s] }}</span>
+                  }
+                  <div aria-hidden="true" class="relative h-2.5 rounded bg-slate-100">
+                    <span class="absolute inset-y-0 w-px bg-slate-500" [style.left.%]="porcentajeHorizontal(0)"></span>
+                    @if (valor != null && valor !== 0) {
+                      @let tramo = tramoHorizontal(valor, fila.tramo);
+                      <span data-testid="barra-financiera" class="absolute inset-y-0 rounded"
+                        [style.background-color]="colorBarra(valor, exacto)"
+                        [style.left.%]="tramo.inicio" [style.width.%]="tramo.ancho"></span>
+                    }
+                  </div>
+                  <span class="min-w-24 text-right tabular-nums">
+                    {{ valor == null ? 'Sin datos' : (exacto ?? (valor | number:'1.2-2')) + ' USD' }}
+                  </span>
+                </div>
+              }
+            </li>
+          }
+        </ul>
+      }
+      @case ('dona') {
+        <div class="flex flex-wrap items-center gap-5">
+          <div aria-hidden="true" class="grid size-32 shrink-0 place-items-center rounded-full" [style.background]="gradiente()">
+            <span class="size-20 rounded-full bg-white"></span>
+          </div>
+          <ul class="min-w-0 flex-1 space-y-1.5 text-xs">
+            @for (fila of filas(); track $index) {
+              <li class="flex flex-wrap items-center gap-x-2">
+                <span aria-hidden="true" class="size-2.5 rounded-full" [style.background]="tono($index)"></span>
+                <span class="break-words">{{ fila.etiqueta }}</span>
+                <strong class="tabular-nums">{{ fila.valores[0] | number:'1.2-2' }} USD</strong>
+                <span>{{ donas()[$index].porcentaje | number:'1.0-1' }} %</span>
+              </li>
+            }
+          </ul>
+        </div>
+      }
+      @default {
+        @if (series().length > 1) {
+          <ul class="mb-1 flex flex-wrap gap-x-4 gap-y-1 text-xs">
+            @for (serie of series(); track $index) {
+              <li class="flex items-center gap-1.5"><span aria-hidden="true" class="size-2.5 rounded" [style.background]="tono($index)"></span>{{ serie }}</li>
+            }
+          </ul>
+        }
+        <div class="overflow-x-auto">
+          <svg class="h-auto max-h-52 w-full min-w-[24rem]" [attr.viewBox]="'0 0 ' + ancho() + ' 180'" aria-hidden="true">
+            <line x1="14" [attr.x2]="ancho()-14" [attr.y1]="y(0)" [attr.y2]="y(0)" stroke="#64748B" />
+            @for (serie of puntos(); track $index; let s = $index) {
+              @for (segmento of serie; track $index) {
+                <polyline [attr.points]="segmento" fill="none" [attr.stroke]="tono(s)" stroke-width="2.5"
+                  [attr.stroke-dasharray]="s ? '5 4' : null" />
+              }
+            }
+            @for (fila of filas(); track $index; let i = $index) {
+              @for (valor of fila.valores; track $index; let s = $index) {
+                @if (valor != null) {
+                  <circle [attr.cx]="centro(i)" [attr.cy]="y(valor)" r="4" [attr.fill]="tono(s)">
+                    <title>{{ fila.detalleEtiqueta ?? fila.etiqueta }} · {{ series()[s] }} · {{ fila.importesExactos?.[s] ?? (valor | number:'1.2-2') }} USD</title>
+                  </circle>
+                }
+              }
+              <text [attr.x]="centro(i)" y="169" text-anchor="middle" font-size="10" fill="#334155">
+                {{ fila.etiqueta.length > 12 ? fila.etiqueta.slice(0, 11) + '…' : fila.etiqueta }}
+              </text>
+            }
+          </svg>
+        </div>
+        <details class="mt-2 text-xs">
+          <summary class="cursor-pointer font-medium text-petroleo-oscuro">Ver importes (USD)</summary>
+          <div class="mt-2 overflow-x-auto">
+            <table class="w-full text-left">
+              <caption class="sr-only">{{ titulo() }} en USD</caption>
+              <thead><tr class="border-b border-slate-300">
+                <th scope="col" class="p-2">Concepto</th>
+                @for (serie of series(); track $index) { <th scope="col" class="p-2 text-right">{{ serie }}</th> }
+              </tr></thead>
+              <tbody>
+                @for (fila of filas(); track $index) {
+                  <tr class="border-b border-slate-100">
+                    <th class="p-2 font-medium" scope="row">{{ fila.detalleEtiqueta ?? fila.etiqueta }}</th>
+                    @for (valor of fila.valores; track $index; let s = $index) {
+                      <td class="p-2 text-right tabular-nums">{{ valor == null ? 'Sin datos' : (fila.importesExactos?.[s] ?? (valor | number:'1.2-2')) }}</td>
+                    }
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        </details>
+      }
+    }
+  } @else {
+    <p class="text-sm text-slate-700">Sin datos para el período consultado.</p>
+  }
+</figure>

@@ -6,6 +6,7 @@ import { Subject } from 'rxjs';
 import { AuthService } from '../../core/auth.service';
 import { API_URL } from '../../core/api.config';
 import { AsientosComponent } from './asientos.component';
+import { PlanCuenta } from '../plan-cuentas/plan-cuentas.service';
 import { Asiento } from './asientos.service';
 
 describe('Envío de importes y operación en Libro diario', () => {
@@ -65,6 +66,85 @@ describe('Envío de importes y operación en Libro diario', () => {
       expect(typeof d.debe).toBe('number'); expect(typeof d.haber).toBe('number');
     }
   }
+
+  it('prioriza comisiones y bancos según el lado y permite cambiar la cuenta sugerida', async () => {
+    const c = f.componentInstance;
+    const cuenta = (id: string, codigo: string, nombre: string, tipo: PlanCuenta['tipo']): PlanCuenta => ({
+      id, codigo, nombre, tipo, empresaId: 'empresa', naturaleza: 'DEUDORA', nivel: 4,
+      cuentaPadreId: null, aceptaMovimiento: true, activo: true, tipoCuentaReporte: null, tieneAsientos: false,
+    });
+    c.cuentas.set([
+      cuenta('banco', '1.01.01.02', 'Bancos', 'ACTIVO'),
+      { ...cuenta(cuentaCliente, '1.01.02', 'Clientes', 'ACTIVO'), tipoCuentaReporte: 'CXC' },
+      cuenta('comision', '5.02.03.02', 'Comisiones bancarias', 'GASTO'),
+      { ...cuenta('deshabilitada', '5.02.03.03', 'Comisión bancaria anterior', 'GASTO'), activo: false },
+    ]);
+    c.lineas.at(0).patchValue({ debe: 2.5, cuentaId: 'banco' });
+    c.lineas.at(1).patchValue({ haber: 2.5 });
+    f.detectChanges();
+    await f.whenStable();
+
+    const el = f.nativeElement as HTMLElement;
+    const guia = el.querySelector<HTMLSelectElement>('#guia-asiento')!;
+    const pickers = el.querySelectorAll<HTMLElement>('form app-cuenta-picker');
+    const boton = (indice: number) => pickers[indice].querySelector<HTMLButtonElement>('button')!;
+    const abrir = (indice: number) => {
+      boton(indice).click();
+      f.detectChanges();
+    };
+    const primeraCuenta = (indice: number) => pickers[indice].querySelector('button[data-cuenta]')?.getAttribute('data-cuenta');
+
+    guia.value = 'COMISION';
+    guia.dispatchEvent(new Event('change', { bubbles: true }));
+    f.detectChanges();
+    await f.whenStable();
+
+    abrir(0);
+    expect(primeraCuenta(0)).toBe('comision');
+    expect(boton(0).textContent).toContain('Bancos');
+    expect(pickers[0].querySelector('[data-cuenta="deshabilitada"]')).toBeNull();
+    abrir(0);
+    abrir(1);
+    expect(primeraCuenta(1)).toBe('banco');
+    abrir(1);
+    expect(el.textContent).toContain('Debe en Bancos registra una entrada de dinero.');
+    expect(c.form.controls.tipoOperacion.value).toBe('');
+
+    c.lineas.at(0).patchValue({ debe: 0, haber: 2.5 });
+    f.detectChanges();
+    await f.whenStable();
+    abrir(0);
+    expect(primeraCuenta(0)).toBe('banco');
+    expect(boton(0).textContent).toContain('Bancos');
+    abrir(0);
+    expect(el.textContent).toContain('Haber en Bancos registra una salida de dinero.');
+
+    guia.value = 'COBRO';
+    guia.dispatchEvent(new Event('change', { bubbles: true }));
+    f.detectChanges();
+    await f.whenStable();
+    abrir(0);
+    expect(primeraCuenta(0)).toBe(cuentaCliente);
+    const busqueda = pickers[0].querySelector<HTMLInputElement>('input')!;
+    busqueda.value = 'comision';
+    busqueda.dispatchEvent(new Event('input', { bubbles: true }));
+    f.detectChanges();
+    busqueda.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    expect(c.lineas.at(0).controls.cuentaId.value).toBe('comision');
+    http.expectNone({ method: 'POST', url: `${API_URL}/asientos` });
+  });
+
+  it('indica en qué lado falta el importe y qué línea necesita cuenta', () => {
+    const c = f.componentInstance;
+    c.form.controls.glosa.setValue('Pago de prueba');
+    c.lineas.at(0).patchValue({ cuentaId: cuentaCliente, debe: 2.5 });
+    c.lineas.at(1).patchValue({ haber: 1 });
+    f.detectChanges();
+    const resumen = f.nativeElement.querySelector('#resumen-asiento').textContent;
+    expect(resumen).toContain('Línea 2 · Selecciona la cuenta');
+    expect(resumen).toMatch(/Faltan USD 1[.,]50 en el Haber/);
+    expect(c.puedeGuardar()).toBe(false);
+  });
 
   it('crear y confirmar envía los ceros numéricos, la operación VENTA y el cliente', () => {
     preparar();

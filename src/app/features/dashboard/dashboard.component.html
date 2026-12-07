@@ -1,0 +1,94 @@
+<div class="space-y-5">
+  <header class="overflow-hidden rounded-2xl bg-institucional px-5 py-6 text-white sm:px-8">
+    <h1 class="break-words text-2xl font-semibold tracking-tight sm:text-3xl">Hola, {{ auth.usuario()?.nombreCompleto }}</h1>
+    @if (empresa(); as e) {
+      <p class="mt-2 break-words text-sm text-slate-100">{{ e.razonSocial }}</p>
+      <p class="mt-1 text-xs text-slate-200">RUC {{ e.ruc }}</p>
+    } @else if (error()) {
+      <p class="mt-2 text-sm text-white">{{ error() }}</p>
+    }
+  </header>
+
+  @if (sinEmpresaActiva()) {
+    <div class="rounded-xl border border-slate-300 bg-white p-4">
+      <p class="text-sm">Selecciona una empresa para consultar sus datos.</p>
+      @if (auth.esSuperadmin()) {
+        <a routerLink="/admin/empresas" class="mt-2 inline-block text-sm font-medium text-petroleo-oscuro underline">Administrar empresas</a>
+      }
+    </div>
+  } @else {
+    <section class="space-y-4" aria-labelledby="indicadores-financieros">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <h2 id="indicadores-financieros" class="text-lg font-semibold text-institucional">Resumen financiero</h2>
+        <a routerLink="/estados-financieros" class="text-sm font-medium text-petroleo-oscuro underline">Abrir estados financieros</a>
+      </div>
+      <form (ngSubmit)="consultar()" class="flex flex-wrap items-end gap-3 rounded-xl border border-slate-300 bg-white p-4">
+        <app-rango-rapido class="w-full" (seleccionado)="desde = $event.desde; hasta = $event.hasta" />
+        <label class="text-xs font-medium">Desde
+          <input name="desde" type="date" required [(ngModel)]="desde" class="mt-1 block rounded-lg border border-slate-400 px-3 py-2 text-sm" />
+        </label>
+        <label class="text-xs font-medium">Hasta
+          <input name="hasta" type="date" required [(ngModel)]="hasta" class="mt-1 block rounded-lg border border-slate-400 px-3 py-2 text-sm" />
+        </label>
+        <button type="submit" class="rounded-lg bg-petroleo px-4 py-2 text-sm font-semibold text-white">Consultar</button>
+      </form>
+
+      @if (errorFinanzas()) {
+        <p role="alert" class="rounded-lg border-l-4 border-estado-error bg-red-50 p-3 text-sm text-red-800">{{ errorFinanzas() }}</p>
+      }
+
+      @if (cargandoFinanzas()) {
+        <app-esqueleto texto="Consultando los indicadores financieros…" />
+      } @else if (rangoAplicado(); as rango) {
+        @if (rango.desde !== desde || rango.hasta !== hasta) {
+          <p role="status" class="text-sm text-amber-800">Pulsa Consultar para aplicar los cambios de fecha.</p>
+        }
+        @if (balance() && !balance()?.cuadra) {
+          <p role="status" class="rounded-lg border-l-4 border-estado-pendiente bg-amber-50 p-3 text-sm text-amber-900">
+            El Balance General tiene un descuadre al corte consultado.
+          </p>
+        }
+        <dl class="grid gap-3 min-[480px]:grid-cols-2 lg:grid-cols-3">
+          @for (kpi of indicadores(); track kpi.nombre) {
+            <div class="rounded-xl border border-slate-300 border-t-2 border-t-petroleo bg-white p-4">
+              <dt class="text-sm font-medium">{{ kpi.nombre }}</dt>
+              <dd class="mt-1 break-words text-xl font-semibold tracking-tight text-institucional tabular-nums sm:text-2xl">
+                {{ kpi.valor == null ? 'Sin datos' : (kpi.valor | number:'1.2-2') + ' USD' }}
+              </dd>
+              <dd class="mt-2 text-xs text-slate-700">{{ kpi.grupo === 'posición' ? 'Al ' + (kpi.fecha || rango.hasta) : rango.desde + ' a ' + rango.hasta }}</dd>
+            </div>
+          }
+        </dl>
+        <app-grafico-financiero titulo="Distribución de gastos por categoría" tipo="dona"
+          descripcion="Gastos del bloque del Estado de Resultados. El costo de ventas se informa por separado."
+          [filas]="categoriasGasto()" />
+        <section class="space-y-3 rounded-xl border border-slate-300 bg-white p-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 class="font-semibold text-institucional">Evolución mensual</h3>
+              <p class="text-xs">Hasta los 12 meses más recientes del rango aplicado. Los meses de los extremos pueden ser parciales.</p>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <button type="button" (click)="cargarSerie(false)" [disabled]="cargandoSerie()"
+                class="rounded-lg bg-petroleo px-3 py-2 text-sm font-medium text-white disabled:opacity-60">Consultar meses</button>
+              <button type="button" (click)="cargarSerie(true)" [disabled]="cargandoSerie()"
+                class="rounded-lg border border-slate-400 px-3 py-2 text-sm text-petroleo-oscuro disabled:opacity-60">Comparar con año anterior</button>
+            </div>
+          </div>
+          @if (cargandoSerie()) {
+            <app-esqueleto texto="Consultando la serie mensual…" />
+          } @else if (meses().length) {
+            @if (erroresMeses()) {
+              <p role="status" class="text-sm text-amber-800">{{ erroresMeses() === 1 ? 'Un mes sin respuesta.' : erroresMeses() + ' meses sin respuesta.' }} Los importes de esos meses quedan vacíos.</p>
+            }
+            <div class="grid gap-3 xl:grid-cols-2">
+              <app-grafico-financiero titulo="Ingresos y gastos mensuales" [series]="['Ingresos', 'Gastos totales']" [filas]="serieIngresosGastos()" />
+              <app-grafico-financiero titulo="Resultado neto mensual" tipo="linea"
+                [series]="compararMeses() ? ['Resultado', 'Mismo mes del año anterior'] : ['Resultado']" [filas]="serieResultado()" />
+            </div>
+          }
+        </section>
+      }
+    </section>
+  }
+</div>

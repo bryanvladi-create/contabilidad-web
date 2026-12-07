@@ -20,9 +20,61 @@
     <p role="alert" class="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">{{ error() }}</p>
   }
 
+  @if (cotejoIva(); as cotejo) {
+    <section class="space-y-3 rounded-xl border border-sky-200 bg-white p-4">
+      <h2 class="font-semibold text-slate-900">Cotejo de IVA · {{ cotejo.periodo }}</h2>
+      <div class="overflow-x-auto">
+        <table class="w-full min-w-96 text-left text-sm">
+          <thead class="border-b border-slate-200 text-slate-600">
+            <tr><th scope="col" class="p-2">Operación</th><th scope="col" class="p-2 text-right">IVA contabilizado</th>
+              <th scope="col" class="p-2 text-right">IVA documental neto</th><th scope="col" class="p-2 text-right">Diferencia</th></tr>
+          </thead>
+          <tbody>
+            @for (fila of cotejo.filas; track fila.nombre) {
+              <tr class="border-b border-slate-100">
+                <th scope="row" class="p-2 font-medium">{{ fila.nombre }}</th>
+                <td class="p-2 text-right tabular-nums">{{ fila.registrado ?? 'Sin cuentas' }}</td>
+                <td class="p-2 text-right tabular-nums">{{ fila.documental ?? 'Sin comprobantes' }}</td>
+                <td class="p-2 text-right font-semibold tabular-nums" [class.text-amber-800]="fila.diferencia && !fila.coincide">
+                  {{ fila.diferencia ?? 'Pendiente' }}
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+      <p class="text-xs text-slate-600">Importes en USD. Diferencia = IVA contabilizado − IVA documental de los comprobantes cargados.</p>
+      @if (cotejo.pendientes) {
+        <p role="status" class="text-sm text-amber-800">Revisa los comprobantes pendientes para completar el cotejo.</p>
+      }
+      <div class="flex flex-wrap gap-x-4 gap-y-2 text-sm">
+        <button type="button" class="text-sky-800 underline" (click)="irAlDetalle('iva-contabilizado')">Ver cuentas y asientos</button>
+        <button type="button" class="text-sky-800 underline" (click)="irAlDetalle('iva-documental')">Ver casilleros y comprobantes</button>
+      </div>
+    </section>
+  }
+
   @if (resumen(); as datos) {
+    <section class="space-y-3 rounded-xl border border-slate-300 bg-white p-4">
+      <form (ngSubmit)="consultarComparacion()" class="flex flex-wrap items-end gap-2">
+        <label class="text-xs font-medium">Mes de comparación
+          <input type="month" name="comparacion" [(ngModel)]="periodoComparacion" [disabled]="ocupado() !== null"
+            class="mt-1 block rounded-lg border border-slate-400 px-3 py-2 text-sm" />
+        </label>
+        <button type="submit" [disabled]="!periodoComparacion || periodoComparacion === datos.periodo || ocupado() !== null"
+          class="rounded-lg border border-slate-400 px-3 py-2 text-sm font-medium text-petroleo-oscuro disabled:opacity-50">
+          {{ ocupado() === 'comparacion' ? 'Consultando…' : 'Comparar meses' }}
+        </button>
+        @if (resumenAnterior()) {
+          <button type="button" (click)="resumenAnterior.set(null)" class="px-2 py-2 text-sm text-petroleo-oscuro underline">Quitar comparativo</button>
+        }
+      </form>
+      <app-grafico-financiero titulo="IVA contabilizado por operación" [filas]="comparacionContable()"
+        [series]="resumenAnterior() ? [datos.periodo, resumenAnterior()!.periodo] : [datos.periodo]"
+        descripcion="Neto de las cuentas de IVA de compras y ventas. El crédito tributario aplicable se revisa en el auxiliar." />
+    </section>
     <section class="space-y-3 rounded-xl border border-slate-200 bg-white p-4">
-      <h2 class="font-semibold text-slate-900">IVA contabilizado · {{ datos.periodo }}</h2>
+      <h2 id="iva-contabilizado" tabindex="-1" class="font-semibold text-slate-900">IVA contabilizado · {{ datos.periodo }}</h2>
       @if (datos.cuentas.length) {
         <div class="overflow-x-auto">
           <table class="w-full text-left text-sm">
@@ -35,9 +87,9 @@
                 <tr class="border-b border-slate-100">
                   <td class="p-2">{{ fila.codigo }} · {{ fila.nombre }}</td>
                   <td class="p-2">{{ fila.tipo === 'IVA_COMPRAS' ? 'Compras' : 'Ventas' }}</td>
-                  <td class="p-2 text-right tabular-nums">{{ fila.debe }}</td>
-                  <td class="p-2 text-right tabular-nums">{{ fila.haber }}</td>
-                  <td class="p-2 text-right tabular-nums">{{ fila.neto }}</td>
+                  <td class="p-2 text-right tabular-nums">{{ fila.debe | number:'1.2-2' }}</td>
+                  <td class="p-2 text-right tabular-nums">{{ fila.haber | number:'1.2-2' }}</td>
+                  <td class="p-2 text-right tabular-nums">{{ fila.neto | number:'1.2-2' }}</td>
                   <td class="p-2"><button type="button" (click)="verMovimientos(fila)" [disabled]="ocupado() !== null"
                     class="text-sky-800 underline disabled:opacity-50">Ver asientos ({{ fila.movimientos }})</button></td>
                 </tr>
@@ -87,7 +139,7 @@
         }
       </section>
     } @else if (ocupado() === 'detalle') {
-      <p role="status" class="text-sm text-slate-600">Consultando los asientos…</p>
+      <app-esqueleto texto="Consultando los asientos…" />
     }
   }
 
@@ -118,7 +170,7 @@
     </button>
 
     @if (vista(); as borrador) {
-      <h3 class="font-medium text-slate-900">Vista previa · {{ borrador.periodo }}</h3>
+      <h3 id="iva-documental" tabindex="-1" class="font-medium text-slate-900">Vista previa · {{ borrador.periodo }}</h3>
       @if (borrador.basesBrutas.length) {
         <div class="overflow-x-auto">
           <table class="w-full text-left text-sm">
@@ -129,10 +181,10 @@
             <tbody>
               @for (fila of borrador.basesBrutas; track fila.casilleroBase; let i = $index) {
                 <tr class="border-b border-slate-100">
-                  <td class="p-2">{{ fila.casilleroBase }}</td><td class="p-2 text-right tabular-nums">{{ fila.base }}</td>
-                  <td class="p-2 text-right tabular-nums">{{ fila.ivaDeclaradoEnDocumentos }}</td>
-                  <td class="p-2 text-right tabular-nums">{{ borrador.basesNetas[i].baseNeta }}</td>
-                  <td class="p-2 text-right tabular-nums">{{ borrador.basesNetas[i].ivaNetoEnDocumentos }}</td>
+                  <td class="p-2">{{ fila.casilleroBase }}</td><td class="p-2 text-right tabular-nums">{{ fila.base | number:'1.2-2' }}</td>
+                  <td class="p-2 text-right tabular-nums">{{ fila.ivaDeclaradoEnDocumentos | number:'1.2-2' }}</td>
+                  <td class="p-2 text-right tabular-nums">{{ borrador.basesNetas[i].baseNeta | number:'1.2-2' }}</td>
+                  <td class="p-2 text-right tabular-nums">{{ borrador.basesNetas[i].ivaNetoEnDocumentos | number:'1.2-2' }}</td>
                 </tr>
               }
             </tbody>
@@ -143,7 +195,7 @@
         <h4 class="text-sm font-semibold">Notas de crédito aplicadas</h4>
         <ul class="list-inside list-disc text-sm">
           @for (nota of borrador.notasAplicadas; track $index) {
-            <li>{{ nota.referencia }} · Factura {{ nota.referenciaFactura }} · Base {{ nota.base }} · IVA {{ nota.iva }}</li>
+            <li>{{ nota.referencia }} · Factura {{ nota.referenciaFactura }} · Base {{ nota.base | number:'1.2-2' }} · IVA {{ nota.iva | number:'1.2-2' }}</li>
           }
         </ul>
       }
@@ -151,7 +203,7 @@
         <h4 class="text-sm font-semibold">Datos para la liquidación</h4>
         <dl class="grid grid-cols-2 gap-2 text-sm sm:grid-cols-4">
           @for (codigo of casilleros(insumos); track codigo) {
-            <div class="rounded border border-slate-200 p-2"><dt class="text-slate-600">Casillero {{ codigo }}</dt><dd>{{ insumos[codigo].valor }}</dd></div>
+            <div class="rounded border border-slate-200 p-2"><dt class="text-slate-600">Casillero {{ codigo }}</dt><dd>{{ insumos[codigo].valor | number:'1.2-2' }}</dd></div>
           }
         </dl>
       }
@@ -165,10 +217,10 @@
         @if (liquidacion.casillerosEstimados; as cas) {
           <dl class="grid grid-cols-2 gap-2 text-sm sm:grid-cols-4">
             @for (codigo of casilleros(cas); track codigo) {
-              <div class="rounded border border-slate-200 p-2"><dt class="text-slate-600">Casillero {{ codigo }}</dt><dd>{{ cas[codigo] }}</dd></div>
+              <div class="rounded border border-slate-200 p-2"><dt class="text-slate-600">Casillero {{ codigo }}</dt><dd>{{ cas[codigo] | number:'1.2-2' }}</dd></div>
             }
           </dl>
-          <p class="text-sm">Saldo a favor: {{ liquidacion.saldoTotalFavor }} USD.</p>
+          <p class="text-sm">Saldo a favor: {{ liquidacion.saldoTotalFavor | number:'1.2-2' }} USD.</p>
           @if (liquidacion.desglosePendiente) { <p class="text-sm text-amber-800">{{ liquidacion.desglosePendiente }}</p> }
         }
         @if (liquidacion.cotejoBorrador; as cotejo) {

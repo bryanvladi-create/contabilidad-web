@@ -40,7 +40,7 @@ import { rutaRetornoSegura } from '../../core/sesion.util';
               autocomplete="username"
               class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200"
             />
-            @if (form.controls.email.touched && form.controls.email.invalid) {
+            @if ((form.controls.email.dirty || form.controls.email.touched) && form.controls.email.invalid) {
               <p class="mt-1 text-xs text-red-600">Ingresa un correo válido.</p>
             }
           </div>
@@ -53,6 +53,7 @@ import { rutaRetornoSegura } from '../../core/sesion.util';
                 [type]="mostrarPassword() ? 'text' : 'password'"
                 formControlName="password"
                 autocomplete="current-password"
+                aria-describedby="ayuda-ingreso-clave"
                 class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 pr-10 text-sm text-slate-900 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200"
               />
               <button
@@ -74,6 +75,7 @@ import { rutaRetornoSegura } from '../../core/sesion.util';
                 }
               </button>
             </div>
+            <p id="ayuda-ingreso-clave" class="mt-1 text-xs text-slate-600">Usa la contraseña de tu cuenta. Distingue mayúsculas y minúsculas.</p>
             @if (form.controls.password.touched && form.controls.password.invalid) {
               <p class="mt-1 text-xs text-red-600">La contraseña es obligatoria.</p>
             }

@@ -1,3 +1,4 @@
+import { ReglasClaveComponent } from '../../shared/reglas-clave.component';
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { NonNullableFormBuilder, ReactiveFormsModule, ValidatorFn, Validators } from '@angular/forms';
@@ -11,7 +12,7 @@ function maxBytesUtf8(max: number): ValidatorFn {
 
 @Component({
   selector: 'app-mi-perfil',
-  imports: [ReactiveFormsModule],
+  imports: [ReglasClaveComponent, ReactiveFormsModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="max-w-2xl space-y-6">
@@ -100,6 +101,7 @@ function maxBytesUtf8(max: number): ValidatorFn {
               <input
                 [type]="mostrarNueva() ? 'text' : 'password'"
                 formControlName="passwordNueva"
+                aria-describedby="reglas-clave-nueva"
                 autocomplete="new-password"
                 class="w-full rounded-lg border border-slate-300 px-3 py-2 pr-10 text-sm"
               />
@@ -121,8 +123,9 @@ function maxBytesUtf8(max: number): ValidatorFn {
                 }
               </button>
             </div>
-            @if (invalido('passwordNueva')) {
-              <p class="mt-1 text-xs text-red-600">Entre 8 y 72 caracteres (máximo 72 bytes).</p>
+            <app-reglas-clave id="reglas-clave-nueva" [valor]="form.controls.passwordNueva.value" />
+            @if (form.controls.passwordNueva.touched && form.controls.passwordNueva.hasError('required')) {
+              <p class="mt-1 text-xs text-red-700">Ingresa la nueva contraseña.</p>
             }
           </div>
 
@@ -153,7 +156,7 @@ function maxBytesUtf8(max: number): ValidatorFn {
                 }
               </button>
             </div>
-            @if (form.controls.passwordNueva2.touched && form.controls.passwordNueva2.errors?.['noCoincide']) {
+            @if ((form.controls.passwordNueva2.dirty || form.controls.passwordNueva2.touched) && form.controls.passwordNueva2.value && form.controls.passwordNueva2.value !== form.controls.passwordNueva.value) {
               <p class="mt-1 text-xs text-red-600">Las contraseñas no coinciden.</p>
             }
           </div>

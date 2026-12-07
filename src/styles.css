@@ -1,1 +1,24 @@
 @import "tailwindcss";
+
+@theme {
+  --color-institucional: #163a5f;
+  --color-petroleo: #087e8b;
+  --color-petroleo-oscuro: #066775;
+  --color-estado-correcto: #16a34a;
+  --color-estado-pendiente: #d97706;
+  --color-estado-error: #dc2626;
+  --color-estado-info: #2563eb;
+  --color-estado-inactivo: #64748b;
+  --color-estado-conciliado: #15803d;
+}
+
+@layer base {
+  body {
+    @apply bg-slate-100 text-slate-700;
+  }
+
+  :where(button, a, input, select, textarea, summary):focus-visible {
+    outline: 2px solid var(--color-petroleo-oscuro);
+    outline-offset: 2px;
+  }
+}

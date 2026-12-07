@@ -37,7 +37,7 @@ import {
       <fieldset [disabled]="cargando()" class="grid grid-cols-1 gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:grid-cols-2 md:grid-cols-5">
         <label class="text-sm">
           <span class="block text-slate-600">Año</span>
-          <input id="np-anio" type="number" min="2000" max="2100" step="1" [ngModel]="anio()" (ngModelChange)="anio.set($event)"
+          <input id="np-anio" type="number" inputmode="numeric" min="2000" max="2100" step="1" [ngModel]="anio()" (ngModelChange)="anio.set($event)"
             class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
         </label>
         <label class="text-sm">

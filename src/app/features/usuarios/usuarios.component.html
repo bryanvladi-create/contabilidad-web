@@ -384,8 +384,10 @@
             [ngModel]="formCrear().passwordTemporal"
             (ngModelChange)="actualizarFormCrear({ passwordTemporal: $event })"
             placeholder="Mínimo 8 caracteres"
+            aria-describedby="reglas-clave-temporal"
             class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
           />
+          <app-reglas-clave id="reglas-clave-temporal" [valor]="formCrear().passwordTemporal" />
         </div>
         <div>
           <label class="mb-1 block text-xs font-medium text-slate-600">Rol en esta empresa</label>
@@ -599,8 +601,10 @@
             [ngModel]="passwordReset()"
             (ngModelChange)="passwordReset.set($event)"
             placeholder="Mínimo 8 caracteres"
+            aria-describedby="reglas-clave-temporal"
             class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
           />
+          <app-reglas-clave id="reglas-clave-temporal" [valor]="passwordReset()" />
         </div>
       </div>
 

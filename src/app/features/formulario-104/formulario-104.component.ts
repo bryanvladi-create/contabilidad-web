@@ -1,5 +1,8 @@
+import { FilaGrafico, GraficoFinancieroComponent } from '../../shared/visualizacion/grafico-financiero.component';
+import { DecimalPipe } from '@angular/common';
+import { EsqueletoComponent } from '../../shared/esqueleto.component';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
-import { ChangeDetectionStrategy, Component, DestroyRef, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { Observable } from 'rxjs';
@@ -57,7 +60,22 @@ interface VistaPrevia {
   };
 }
 
-type Tarea = 'resumen' | 'detalle' | 'vista' | 'archivo';
+const GRUPOS_IVA = [
+  { nombre: 'Compras', tipo: 'IVA_COMPRAS', casilleros: ['500', '502', '507', '531', '532'] },
+  { nombre: 'Ventas', tipo: 'IVA_VENTAS', casilleros: ['401', '403', '405', '431'] },
+] as const;
+
+function centavos(importe: string): bigint {
+  return BigInt(importe.replace('.', ''));
+}
+
+function usd(importe: bigint): string {
+  const negativo = importe < 0n;
+  const magnitud = negativo ? -importe : importe;
+  return `${negativo ? '−' : ''}${(magnitud / 100n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.')},${(magnitud % 100n).toString().padStart(2, '0')}`;
+}
+
+type Tarea = 'comparacion' | 'resumen' | 'detalle' | 'vista' | 'archivo';
 
 const PERIODO_MENSUAL = /^(?:20\d{2}|2100)-(0[1-9]|1[0-2])$/;
 const MAXIMO_JSON = 2_000_000;
@@ -76,15 +94,18 @@ const ENDPOINT = `${API_URL}/reportes/formulario-104`;
 @Component({
   selector: 'app-formulario-104',
   standalone: true,
-  imports: [FormsModule],
+  imports: [GraficoFinancieroComponent, DecimalPipe, EsqueletoComponent, FormsModule],
   templateUrl: './formulario-104.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class Formulario104Component {
   private readonly http = inject(HttpClient);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly elemento = inject<ElementRef<HTMLElement>>(ElementRef);
 
   periodo = mesActual();
+  periodoComparacion = '';
+  readonly resumenAnterior = signal<Resumen | null>(null);
   json = '';
   readonly resumen = signal<Resumen | null>(null);
   readonly cuenta = signal<CuentaIva | null>(null);
@@ -93,8 +114,60 @@ export class Formulario104Component {
   readonly ocupado = signal<Tarea | null>(null);
   readonly error = signal('');
 
+  readonly comparacionContable = computed<FilaGrafico[]>(() => {
+    const resumen = this.resumen();
+    if (!resumen) return [];
+    const anterior = this.resumenAnterior();
+    return GRUPOS_IVA.map((grupo) => {
+      const saldo = (resultado: Resumen): bigint | null => {
+        const cuentas = resultado.cuentas.filter((cuenta) => cuenta.tipo === grupo.tipo);
+        return cuentas.some((cuenta) => cuenta.movimientos > 0)
+          ? cuentas.reduce((suma, cuenta) => suma + centavos(cuenta.neto), 0n) : null;
+      };
+      const importes = [saldo(resumen), ...(anterior ? [saldo(anterior)] : [])];
+      return {
+        etiqueta: grupo.nombre,
+        valores: importes.map((importe) => importe == null ? null : Number(importe) / 100),
+        importesExactos: importes.map((importe) => importe == null ? null : usd(importe)),
+      };
+    });
+  });
+
+  readonly cotejoIva = computed(() => {
+    const contabilidad = this.resumen();
+    const auxiliar = this.vista();
+    if (!contabilidad || !auxiliar || contabilidad.periodo !== auxiliar.periodo) return null;
+    return {
+      periodo: contabilidad.periodo,
+      pendientes: auxiliar.pendientes.length,
+      filas: GRUPOS_IVA.map((grupo) => {
+        const cuentas = contabilidad.cuentas.filter((cuenta) => cuenta.tipo === grupo.tipo);
+        const bloques = auxiliar.basesNetas.filter((bloque) =>
+          (grupo.casilleros as readonly string[]).includes(bloque.casilleroBaseBruta));
+        const registrado = cuentas.reduce((suma, cuenta) => suma + centavos(cuenta.neto), 0n);
+        const documental = bloques.reduce((suma, bloque) => suma + centavos(bloque.ivaNetoEnDocumentos), 0n);
+        const diferencia = registrado - documental;
+        return {
+          nombre: grupo.nombre,
+          registrado: cuentas.length ? usd(registrado) : null,
+          documental: bloques.length ? usd(documental) : null,
+          diferencia: cuentas.length && bloques.length && !auxiliar.pendientes.length ? usd(diferencia) : null,
+          coincide: diferencia === 0n,
+        };
+      }),
+    };
+  });
+
+  irAlDetalle(id: 'iva-contabilizado' | 'iva-documental'): void {
+    const destino = this.elemento.nativeElement.querySelector<HTMLElement>('#' + id);
+    destino?.focus({ preventScroll: true });
+    destino?.scrollIntoView({ block: 'start' });
+  }
+
   cambiarPeriodo(periodo: string): void {
     this.periodo = periodo;
+    this.periodoComparacion = '';
+    this.resumenAnterior.set(null);
     this.resumen.set(null);
     this.cuenta.set(null);
     this.detalle.set(null);
@@ -104,10 +177,20 @@ export class Formulario104Component {
 
   consultar(): void {
     if (!PERIODO_MENSUAL.test(this.periodo) || this.ocupado()) return;
+    this.resumenAnterior.set(null);
     this.cuenta.set(null);
     this.detalle.set(null);
     this.cargar('resumen', this.http.get<Resumen>(ENDPOINT, { params: { periodo: this.periodo } }),
       (resultado) => this.resumen.set(resultado));
+  }
+
+  consultarComparacion(): void {
+    const actual = this.resumen()?.periodo;
+    const periodo = this.periodoComparacion;
+    if (!actual || !PERIODO_MENSUAL.test(periodo) || periodo === actual || this.ocupado()) return;
+    this.resumenAnterior.set(null);
+    this.cargar('comparacion', this.http.get<Resumen>(ENDPOINT, { params: { periodo } }),
+      (resultado) => this.resumenAnterior.set(resultado));
   }
 
   verMovimientos(cuenta: CuentaIva, pagina = 1): void {
