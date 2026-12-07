@@ -181,10 +181,20 @@
             <tbody>
               @for (fila of borrador.basesBrutas; track fila.casilleroBase; let i = $index) {
                 <tr class="border-b border-slate-100">
-                  <td class="p-2">{{ fila.casilleroBase }}</td><td class="p-2 text-right tabular-nums">{{ fila.base | number:'1.2-2' }}</td>
+                  <td class="p-2">
+                    {{ fila.casilleroBase }}
+                    @if (fila.casilleroBase === '501') { <span class="block text-xs text-slate-600">Activos fijos</span> }
+                  </td>
+                  <td class="p-2 text-right tabular-nums">{{ fila.base | number:'1.2-2' }}</td>
                   <td class="p-2 text-right tabular-nums">{{ fila.ivaDeclaradoEnDocumentos | number:'1.2-2' }}</td>
-                  <td class="p-2 text-right tabular-nums">{{ borrador.basesNetas[i].baseNeta | number:'1.2-2' }}</td>
-                  <td class="p-2 text-right tabular-nums">{{ borrador.basesNetas[i].ivaNetoEnDocumentos | number:'1.2-2' }}</td>
+                  <td class="p-2 text-right tabular-nums">
+                    {{ borrador.basesNetas[i].baseNeta | number:'1.2-2' }}
+                    @if (fila.casilleroBase === '501') { <span class="block text-xs text-slate-600">Casillero 511</span> }
+                  </td>
+                  <td class="p-2 text-right tabular-nums">
+                    {{ borrador.basesNetas[i].ivaNetoEnDocumentos | number:'1.2-2' }}
+                    @if (fila.casilleroBase === '501') { <span class="block text-xs text-slate-600">Casillero 521</span> }
+                  </td>
                 </tr>
               }
             </tbody>

@@ -61,7 +61,7 @@ interface VistaPrevia {
 }
 
 const GRUPOS_IVA = [
-  { nombre: 'Compras', tipo: 'IVA_COMPRAS', casilleros: ['500', '502', '507', '531', '532'] },
+  { nombre: 'Compras', tipo: 'IVA_COMPRAS', casilleros: ['500', '501', '502', '507', '531', '532'] },
   { nombre: 'Ventas', tipo: 'IVA_VENTAS', casilleros: ['401', '403', '405', '431'] },
 ] as const;
 

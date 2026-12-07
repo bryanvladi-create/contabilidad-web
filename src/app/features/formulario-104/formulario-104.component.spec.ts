@@ -44,18 +44,28 @@ describe('IVA / Formulario 104', () => {
     const c = fixture.componentInstance;
     const cuenta = (tipo: string, neto: string) => ({ id: tipo, tipo, neto, debe: '0.00', haber: '0.00' });
     c.resumen.set({ periodo: '2026-11', cuentas: [
-      cuenta('IVA_COMPRAS', '4.50'), cuenta('IVA_VENTAS', '12.00'),
+      cuenta('IVA_COMPRAS', '274.50'), cuenta('IVA_VENTAS', '12.00'),
     ] } as NonNullable<ReturnType<typeof c.resumen>>);
     const vista = {
-      periodo: '2026-11', basesBrutas: [], notasAplicadas: [], pendientes: [],
+      periodo: '2026-11', notasAplicadas: [], pendientes: [],
+      basesBrutas: [
+        { casilleroBase: '500', base: '30.00', ivaDeclaradoEnDocumentos: '4.50' },
+        { casilleroBase: '501', base: '1800.00', ivaDeclaradoEnDocumentos: '270.00' },
+        { casilleroBase: '401', base: '70.00', ivaDeclaradoEnDocumentos: '10.50' },
+      ],
       basesNetas: [
         { casilleroBaseBruta: '500', baseNeta: '30.00', ivaNetoEnDocumentos: '4.50' },
+        { casilleroBaseBruta: '501', baseNeta: '1800.00', ivaNetoEnDocumentos: '270.00' },
         { casilleroBaseBruta: '401', baseNeta: '70.00', ivaNetoEnDocumentos: '10.50' },
       ],
     };
     c.vista.set(vista);
     fixture.detectChanges();
     expect(c.cotejoIva()?.filas.map((fila) => fila.diferencia)).toEqual(['0,00', '1,50']);
+    const vistaDocumental = fixture.nativeElement.querySelector('#iva-documental').parentElement;
+    expect(vistaDocumental.textContent).toContain('Activos fijos');
+    expect(vistaDocumental.textContent).toContain('Casillero 511');
+    expect(vistaDocumental.textContent).toContain('Casillero 521');
     c.vista.set({ ...vista, pendientes: [{ referencia: 'NC', motivo: 'Falta factura original' }] });
     expect(c.cotejoIva()?.filas.every((fila) => fila.diferencia === null)).toBe(true);
   });
