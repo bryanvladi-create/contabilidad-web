@@ -1,4 +1,5 @@
 import { HttpErrorResponse, HttpInterceptorFn } from '@angular/common/http';
+import { DOCUMENT } from '@angular/common';
 import { inject } from '@angular/core';
 import { Router } from '@angular/router';
 import { catchError, switchMap, throwError } from 'rxjs';
@@ -7,14 +8,27 @@ import { AuthService } from './auth.service';
 import { normalizarErrorBlob } from './error-blob.util';
 import { clasificarErrorSesion, extraerMensajeError } from './sesion.util';
 
+function urlDeApi(url: string, baseDocumento: string): URL | null {
+  try {
+    const api = new URL(API_URL, baseDocumento);
+    const destino = new URL(url, baseDocumento);
+    const rutaApi = api.pathname.replace(/\/+$/, '');
+    if (destino.origin !== api.origin || destino.username || destino.password
+        || (destino.pathname !== rutaApi && !destino.pathname.startsWith(rutaApi + '/'))) return null;
+    return destino;
+  } catch {
+    return null;
+  }
+}
+
 export const authInterceptor: HttpInterceptorFn = (req, next) => {
   const auth = inject(AuthService);
   const router = inject(Router);
   const tokenUsado = auth.getToken();
-  const esApi = req.url.startsWith(API_URL);
+  const destino = urlDeApi(req.url, inject(DOCUMENT).baseURI);
 
   const peticion =
-    tokenUsado && esApi
+    tokenUsado && destino
       ? req.clone({ setHeaders: { Authorization: `Bearer ${tokenUsado}` } })
       : req;
 
@@ -29,8 +43,8 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
           //   de una sesión anterior no debe cerrar la que se acaba de iniciar, ni varias respuestas 401 repetir el cierre.
           if (
             error.status === 401 &&
-            esApi &&
-            !req.url.endsWith('/auth/login') &&
+            destino &&
+            !destino.pathname.endsWith('/auth/login') &&
             tokenUsado !== null &&
             auth.getToken() === tokenUsado
           ) {

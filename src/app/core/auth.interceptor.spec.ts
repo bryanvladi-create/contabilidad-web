@@ -72,7 +72,23 @@ describe('authInterceptor — 401, sesión y 429', () => {
     expect(ctrl.expectOne('https://otro.example/dato').request.headers.has('Authorization')).toBe(false);
   });
 
+  it('no adjunta el token a otro puerto del mismo servidor', async () => {
+    sembrarSesion(jwt(600));
+    await montar();
+    const otraUrl = 'http://localhost:30001/plan-cuentas';
+    cliente.get(otraUrl).subscribe();
+    expect(ctrl.expectOne(otraUrl).request.headers.has('Authorization')).toBe(false);
+  });
+
   describe('1. Credenciales incorrectas en el login', () => {
+    it('reconoce el endpoint de login incluso cuando incluye parámetros de consulta', async () => {
+      const token = jwt(600);
+      sembrarSesion(token);
+      await montar('/login');
+      fallar({ message: 'Credenciales inválidas' }, 401, `${API_URL}/auth/login?origen=web`);
+      expect(auth.getToken()).toBe(token);
+      expect(navegar).not.toHaveBeenCalled();
+    });
     it('el 401 del login NO cierra sesión, no deja aviso y el error llega al componente', async () => {
       await montar('/login');
       const error = fallar({ message: 'Credenciales inválidas', statusCode: 401 }, 401, `${API_URL}/auth/login`);
