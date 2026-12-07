@@ -37,6 +37,7 @@ import { rutaRetornoSegura } from '../../core/sesion.util';
               id="email"
               type="email"
               formControlName="email"
+              [readonly]="requiereMfa()"
               autocomplete="username"
               class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200"
             />
@@ -52,6 +53,7 @@ import { rutaRetornoSegura } from '../../core/sesion.util';
                 id="password"
                 [type]="mostrarPassword() ? 'text' : 'password'"
                 formControlName="password"
+                [readonly]="requiereMfa()"
                 autocomplete="current-password"
                 aria-describedby="ayuda-ingreso-clave"
                 class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 pr-10 text-sm text-slate-900 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200"
@@ -81,13 +83,26 @@ import { rutaRetornoSegura } from '../../core/sesion.util';
             }
           </div>
 
+          @if (requiereMfa()) {
+            <div>
+              <label for="codigo-mfa" class="block text-sm font-medium text-slate-700">Código de autenticación</label>
+              <input id="codigo-mfa" type="text" formControlName="codigoMfa" inputmode="numeric" maxlength="6"
+                autocomplete="one-time-code" aria-describedby="ayuda-codigo-mfa"
+                class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+              <p id="ayuda-codigo-mfa" class="mt-1 text-xs text-slate-600">Ingresa los seis dígitos de tu aplicación de autenticación.</p>
+              <button type="button" class="mt-2 text-sm underline" (click)="reiniciarMfa()" [disabled]="cargando()">
+                Volver al correo y contraseña
+              </button>
+            </div>
+          }
+
           @if (error()) {
             <div class="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{{ error() }}</div>
           }
 
           <button
             type="submit"
-            [disabled]="cargando()"
+            [disabled]="cargando() || (requiereMfa() && !codigoValido.test(form.controls.codigoMfa.value))"
             class="w-full rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
           >
             {{ cargando() ? 'Ingresando…' : 'Ingresar' }}
@@ -106,11 +121,21 @@ export class LoginComponent {
   readonly form = this.fb.group({
     email: ['', [Validators.required, Validators.email]],
     password: ['', [Validators.required]],
+    codigoMfa: [''],
   });
 
   readonly cargando = signal(false);
   readonly error = signal<string | null>(null);
   readonly mostrarPassword = signal(false);
+  readonly requiereMfa = signal(false);
+  readonly codigoValido = /^\d{6}$/;
+
+  reiniciarMfa(): void {
+    this.requiereMfa.set(false);
+    this.form.controls.codigoMfa.reset();
+    this.form.controls.password.reset();
+    this.error.set(null);
+  }
 
   enviar(): void {
     if (this.form.invalid) {
@@ -120,15 +145,26 @@ export class LoginComponent {
 
     this.cargando.set(true);
     this.error.set(null);
-    const { email, password } = this.form.getRawValue();
+    const { email, password, codigoMfa } = this.form.getRawValue();
 
-    this.auth.login(email, password).subscribe({
+    if (this.requiereMfa() && !this.codigoValido.test(codigoMfa)) {
+      this.cargando.set(false);
+      return;
+    }
+    this.auth.login(email, password, this.requiereMfa() ? codigoMfa : undefined).subscribe({
       next: () => {
+        this.form.reset();
         this.auth.limpiarAviso();
         void this.router.navigateByUrl(this.destinoTrasLogin());
       },
       error: (err: HttpErrorResponse) => {
         this.cargando.set(false);
+        if (err.error?.code === 'MFA_REQUERIDO') {
+          this.requiereMfa.set(true);
+          this.mostrarPassword.set(false);
+          return;
+        }
+        if (err.error?.code === 'MFA_INVALIDO') this.form.controls.codigoMfa.reset();
         this.error.set(this.mensajeDeError(err));
       },
     });

@@ -41,7 +41,7 @@ describe('LoginComponent — avisos de sesión y ruta de retorno', () => {
   const textoError = () => el().querySelector('.bg-red-50')?.textContent?.trim() ?? null;
 
   function intentar(email = 'ana@example.test', password = 'clave-123') {
-    f.componentInstance.form.setValue({ email, password });
+    f.componentInstance.form.setValue({ email, password, codigoMfa: '' });
     f.componentInstance.enviar();
   }
   const responderLogin = (cuerpo: object, status = 200) =>
