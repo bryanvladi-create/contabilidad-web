@@ -23,11 +23,19 @@
   <!-- ============================================================
        Form de creación
        ============================================================ -->
-  @if (puedeCrear()) {
+  @if (visitaMayor(); as visita) {
+    <div class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-sky-200 bg-sky-50 p-3 text-sm text-sky-900">
+      <span>Asiento #{{ visita.numero }} · {{ fechaCorta(visita.fecha) }}</span>
+      <a routerLink="/libro-mayor"
+        [queryParams]="{ cuenta: visita.cuenta, desde: visita.desde, hasta: visita.hasta, centroCosto: visita.centroCosto }"
+        class="font-medium underline">Volver al Libro Mayor</a>
+    </div>
+  }
+  @if (puedeCrear() && !visitaMayor()) {
   @if (prefillBanco(); as pb) {
     <div class="flex flex-col gap-2 rounded-xl border border-sky-200 bg-sky-50 p-3 text-sm text-sky-900 sm:flex-row sm:items-center sm:justify-between" data-testid="aviso-prefill-banco" role="status">
       <span>
-        Asiento iniciado desde un movimiento del banco ({{ pb.tipo === 'CREDITO' ? 'entrada' : 'salida' }} de {{ pb.monto.toFixed(2) }}).
+        Asiento iniciado desde un movimiento del banco ({{ pb.tipo === 'CREDITO' ? 'entrada' : 'salida' }} de {{ monto(pb.monto) }}).
         Elige la cuenta de contrapartida y revisa los datos: se registra con origen «Conciliación bancaria» solo cuando lo confirmes.
       </span>
       <button type="button" (click)="descartarPrefillBanco()" class="rounded-lg border border-sky-300 px-3 py-1 text-xs hover:bg-sky-100">Descartar</button>
@@ -52,15 +60,35 @@
       </div>
     </div>
 
-    <div class="max-w-md">
-      <label for="crear-operacion-asiento" class="mb-1 block text-xs font-medium text-slate-600">Operación</label>
-      <select id="crear-operacion-asiento" formControlName="tipoOperacion" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
-        <option value="">- Sin clasificación -</option>
-        <option value="VENTA">Venta</option>
-        <option value="COMPRA">Compra</option>
-        <option value="OTRO">Otra operación</option>
-      </select>
-      <p class="mt-1 text-xs text-slate-500">Clasificación opcional de la operación.</p>
+    <div class="grid gap-3 sm:grid-cols-2">
+      <div>
+        <label for="crear-operacion-asiento" class="mb-1 block text-xs font-medium text-slate-600">Operación</label>
+        <select id="crear-operacion-asiento" formControlName="tipoOperacion" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+          <option value="">- Sin clasificación -</option>
+          <option value="VENTA">Venta</option>
+          <option value="COMPRA">Compra</option>
+          <option value="OTRO">Otra operación</option>
+        </select>
+        <p class="mt-1 text-xs text-slate-500">Clasificación opcional de la operación.</p>
+      </div>
+      <div>
+        <label for="guia-asiento" class="mb-1 block text-xs font-medium text-slate-600">Guía del asiento</label>
+        <select id="guia-asiento" [ngModel]="guiaEspecial()" (ngModelChange)="guiaEspecial.set($event)"
+          [ngModelOptions]="{ standalone: true }" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+          <option value="">Según la operación</option>
+          <option value="COMISION">Comisión bancaria</option>
+          <option value="COBRO">Cobro de cliente</option>
+        </select>
+      </div>
+      @if (indicacionesCrear(); as guia) {
+        <div class="rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 text-xs text-sky-900 sm:col-span-2">
+          <dl class="grid gap-1 sm:grid-cols-2">
+            <div><dt class="inline font-semibold">Debe</dt> <dd class="inline">{{ guia.debe }}</dd></div>
+            <div><dt class="inline font-semibold">Haber</dt> <dd class="inline">{{ guia.haber }}</dd></div>
+          </dl>
+          <p class="mt-1">Al ingresar un importe, el selector de la línea muestra primero las cuentas sugeridas para ese lado.</p>
+        </div>
+      }
     </div>
 
     <div class="space-y-2">
@@ -80,23 +108,23 @@
           <div class="grid grid-cols-2 gap-2 sm:grid-cols-12 sm:items-center">
             <div class="col-span-2 sm:col-span-5">
               <label class="mb-1 block text-xs text-slate-500 sm:hidden">Cuenta</label>
-              <select formControlName="cuentaId" (change)="recalcular()"
-                class="w-full rounded-lg border border-slate-300 px-2 py-2 text-sm sm:py-1.5">
-                <option value="">- Selecciona cuenta -</option>
-                @for (c of cuentasMovimiento(); track c.id) {
-                <option [value]="c.id">{{ c.codigo }} - {{ c.nombre }}</option>
-                }
-              </select>
+              @let opciones = opcionesCuentaCrear(i);
+              <app-cuenta-picker [etiqueta]="'Cuenta de la línea ' + (i + 1)" [valor]="linea.controls.cuentaId.value"
+                [sugeridas]="opciones.sugeridas" [otras]="opciones.otras"
+                (cambio)="linea.controls.cuentaId.setValue($event)" />
+              @if (pistaCuentaCrear(i); as pista) {
+                <p class="mt-1 text-xs text-slate-600">{{ pista }}</p>
+              }
             </div>
             <div class="col-span-1 sm:col-span-3">
               <label class="mb-1 block text-xs text-slate-500 sm:hidden">Debe</label>
-              <input type="number" min="0" step="0.01" formControlName="debe" (focus)="seleccionarTodo($event)"
+              <input type="number" inputmode="decimal" min="0" step="0.01" formControlName="debe" (focus)="seleccionarTodo($event)"
                 (input)="recalcular()" (change)="recalcular()"
                 class="w-full rounded-lg border border-slate-300 px-2 py-2 text-right text-sm sm:py-1.5" />
             </div>
             <div class="col-span-1 sm:col-span-3">
               <label class="mb-1 block text-xs text-slate-500 sm:hidden">Haber</label>
-              <input type="number" min="0" step="0.01" formControlName="haber" (focus)="seleccionarTodo($event)"
+              <input type="number" inputmode="decimal" min="0" step="0.01" formControlName="haber" (focus)="seleccionarTodo($event)"
                 (input)="recalcular()" (change)="recalcular()"
                 class="w-full rounded-lg border border-slate-300 px-2 py-2 text-right text-sm sm:py-1.5" />
             </div>
@@ -136,23 +164,29 @@
     </div>
 
     <!-- Totales y botones -->
-    <div class="flex flex-col gap-3 border-t border-slate-200 pt-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+    <div class="sticky -bottom-4 z-10 flex flex-col gap-3 border-t border-slate-200 bg-white py-3 sm:static sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
       <div class="flex flex-wrap items-center gap-3 text-sm sm:gap-6">
         <span class="text-slate-600">
-          Debe: <span class="font-mono font-medium">{{ totales().debe.toFixed(2) }}</span>
+          Debe: <span class="font-mono font-medium">{{ monto(totales().debe) }}</span>
         </span>
         <span class="text-slate-600">
-          Haber: <span class="font-mono font-medium">{{ totales().haber.toFixed(2) }}</span>
+          Haber: <span class="font-mono font-medium">{{ monto(totales().haber) }}</span>
         </span>
-        @if (totales().debeCentavos === 0 && totales().haberCentavos === 0) {
-        <span class="text-slate-400">Sin montos todavia</span>
-        } @else if (!totales().cuadra) {
-        <span class="font-medium text-red-600">
-          Diferencia: {{ totales().diferencia.toFixed(2) }}
-        </span>
-        } @else {
-        <span class="font-medium text-green-600">Cuadra OK</span>
-        }
+        <div id="resumen-asiento" class="w-full text-xs" aria-live="polite">
+          @if (puedeGuardar()) {
+            <p class="font-semibold text-emerald-700">Asiento cuadrado y listo para guardar.</p>
+          } @else if (pendientesAsiento().length) {
+            <p class="font-medium text-amber-900">{{ pendientesAsiento()[0] }}</p>
+            @if (pendientesAsiento().length > 1) {
+              <details class="mt-1 text-slate-700">
+                <summary class="cursor-pointer">Ver otros requisitos ({{ pendientesAsiento().length - 1 }})</summary>
+                <ul class="list-inside list-disc">
+                  @for (pendiente of pendientesAsiento().slice(1); track pendiente) { <li>{{ pendiente }}</li> }
+                </ul>
+              </details>
+            }
+          }
+        </div>
       </div>
 
       <div class="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:gap-3">
@@ -168,7 +202,7 @@
           title="Guardar sin confirmar. No impacta en libros. Podés editarlo o confirmarlo después.">
           {{ guardandoBorrador() ? 'Guardando...' : 'Guardar borrador' }}
         </button>
-        <button type="submit"
+        <button type="submit" aria-describedby="resumen-asiento"
           [disabled]="guardando() || guardandoBorrador() || !puedeGuardar()"
           class="w-full rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-50 sm:w-auto"
           title="Crear y confirmar el asiento. Impacta en libros.">
@@ -179,10 +213,12 @@
   </form>
   }
 
+  @if (!visitaMayor()) {
   <!-- ============================================================
        Filtro de fechas
        ============================================================ -->
   <div class="flex flex-col gap-2 rounded-xl border border-slate-200 bg-white p-3 shadow-sm sm:flex-row sm:flex-wrap sm:items-center sm:gap-3">
+    <h2 class="text-sm font-semibold text-slate-800 sm:w-full">Filtros del Libro Diario</h2>
     <label class="flex items-center gap-2 text-sm text-slate-600">
       <span class="w-12 shrink-0 sm:w-auto">Desde</span>
       <input type="date" [value]="fechaDesde() ?? ''" (change)="onFechaDesdeChange($event)"
@@ -227,6 +263,8 @@
       {{ asientosFiltrados().length }} de {{ asientos().length }} asientos
     </p>
   </div>
+
+  }
 
   @if (errorNotas()) {
   <div class="rounded-lg bg-red-50 p-3 text-sm text-red-800">
@@ -361,7 +399,7 @@
         </p>
 
         @if (notasEstanCargando(a.id)) {
-        <p class="text-xs text-slate-500">Cargando notas...</p>
+        <app-esqueleto texto="Cargando notas..." />
         } @else if (notasDeAsiento(a.id).length === 0) {
         <p class="text-xs italic text-slate-400">Sin notas todavía.</p>
         } @else {
@@ -404,7 +442,7 @@
   <!-- Vista desktop (md+) -->
   <div class="hidden overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm md:block">
     @if (cargando()) {
-    <p class="p-5 text-sm text-slate-500">Cargando asientos...</p>
+    <app-esqueleto texto="Cargando asientos..." />
     } @else if (errorCarga()) {
     <p class="p-5 text-sm text-red-600">{{ errorCarga() }}</p>
     } @else if (asientos().length === 0) {
@@ -528,7 +566,7 @@
   <!-- Vista móvil: cards apiladas -->
   <div class="space-y-3 md:hidden">
     @if (cargando()) {
-    <p class="rounded-xl border border-slate-200 bg-white p-5 text-sm text-slate-500 shadow-sm">Cargando asientos...</p>
+    <app-esqueleto texto="Cargando asientos..." />
     } @else if (errorCarga()) {
     <p class="rounded-xl border border-slate-200 bg-white p-5 text-sm text-red-600 shadow-sm">{{ errorCarga() }}</p>
     } @else if (asientos().length === 0) {
@@ -739,23 +777,21 @@
           <div class="grid grid-cols-2 gap-2 sm:grid-cols-12 sm:items-center">
             <div class="col-span-2 sm:col-span-5">
               <label class="mb-1 block text-xs text-slate-500 sm:hidden">Cuenta</label>
-              <select [ngModel]="l.cuentaId" (ngModelChange)="actualizarLineaReemplazo(i, { cuentaId: $event })"
-                class="w-full rounded-lg border border-slate-300 px-2 py-2 text-sm sm:py-1.5">
-                <option value="">- Selecciona cuenta -</option>
-                @for (c of cuentasMovimiento(); track c.id) {
-                <option [value]="c.id">{{ c.codigo }} - {{ c.nombre }}</option>
-                }
-              </select>
+              <app-cuenta-picker [etiqueta]="'Cuenta de la línea ' + (i + 1)" [valor]="l.cuentaId" [otras]="cuentasMovimiento()"
+                (cambio)="actualizarLineaReemplazo(i, { cuentaId: $event })" />
+              @if (pistaCuentaLinea(l); as pista) {
+                <p class="mt-1 text-xs text-slate-600">{{ pista }}</p>
+              }
             </div>
             <div class="col-span-1 sm:col-span-3">
               <label class="mb-1 block text-xs text-slate-500 sm:hidden">Debe</label>
-              <input type="number" min="0" step="0.01" [ngModel]="l.debe" (focus)="seleccionarTodo($event)"
+              <input type="number" inputmode="decimal" min="0" step="0.01" [ngModel]="l.debe" (focus)="seleccionarTodo($event)"
                 (ngModelChange)="actualizarLineaReemplazo(i, { debe: +$event })"
                 class="w-full rounded-lg border border-slate-300 px-2 py-2 text-right text-sm sm:py-1.5" />
             </div>
             <div class="col-span-1 sm:col-span-3">
               <label class="mb-1 block text-xs text-slate-500 sm:hidden">Haber</label>
-              <input type="number" min="0" step="0.01" [ngModel]="l.haber" (focus)="seleccionarTodo($event)"
+              <input type="number" inputmode="decimal" min="0" step="0.01" [ngModel]="l.haber" (focus)="seleccionarTodo($event)"
                 (ngModelChange)="actualizarLineaReemplazo(i, { haber: +$event })"
                 class="w-full rounded-lg border border-slate-300 px-2 py-2 text-right text-sm sm:py-1.5" />
             </div>
@@ -789,16 +825,16 @@
 
         <div class="flex flex-wrap items-center gap-4 pt-2 text-sm">
           <span class="text-slate-600">
-            Debe: <span class="font-mono font-medium">{{ totalesReemplazo().debe.toFixed(2) }}</span>
+            Debe: <span class="font-mono font-medium">{{ monto(totalesReemplazo().debe) }}</span>
           </span>
           <span class="text-slate-600">
-            Haber: <span class="font-mono font-medium">{{ totalesReemplazo().haber.toFixed(2) }}</span>
+            Haber: <span class="font-mono font-medium">{{ monto(totalesReemplazo().haber) }}</span>
           </span>
           @if (totalesReemplazo().debeCentavos === 0 && totalesReemplazo().haberCentavos === 0) {
           <span class="text-slate-400">Sin montos</span>
           } @else if (!totalesReemplazo().cuadra) {
           <span class="font-medium text-red-600">
-            Diferencia: {{ totalesReemplazo().diferencia.toFixed(2) }}
+            Diferencia: {{ monto(totalesReemplazo().diferencia) }}
           </span>
           } @else {
           <span class="font-medium text-green-600">Cuadra OK</span>
@@ -936,23 +972,23 @@
           <div class="grid grid-cols-2 gap-2 sm:grid-cols-12 sm:items-center">
             <div class="col-span-2 sm:col-span-5">
               <label class="mb-1 block text-xs text-slate-500 sm:hidden">Cuenta</label>
-              <select [ngModel]="l.cuentaId" (ngModelChange)="actualizarLineaEditar(i, { cuentaId: $event })"
-                class="w-full rounded-lg border border-slate-300 px-2 py-2 text-sm sm:py-1.5">
-                <option value="">- Selecciona cuenta -</option>
-                @for (c of cuentasMovimiento(); track c.id) {
-                <option [value]="c.id">{{ c.codigo }} - {{ c.nombre }}</option>
-                }
-              </select>
+              @let opciones = opcionesCuentaEditar(l);
+              <app-cuenta-picker [etiqueta]="'Cuenta de la línea ' + (i + 1)" [valor]="l.cuentaId"
+                [sugeridas]="opciones.sugeridas" [otras]="opciones.otras"
+                (cambio)="actualizarLineaEditar(i, { cuentaId: $event })" />
+              @if (pistaCuentaLinea(l); as pista) {
+                <p class="mt-1 text-xs text-slate-600">{{ pista }}</p>
+              }
             </div>
             <div class="col-span-1 sm:col-span-3">
               <label class="mb-1 block text-xs text-slate-500 sm:hidden">Debe</label>
-              <input type="number" min="0" step="0.01" [ngModel]="l.debe" (focus)="seleccionarTodo($event)"
+              <input type="number" inputmode="decimal" min="0" step="0.01" [ngModel]="l.debe" (focus)="seleccionarTodo($event)"
                 (ngModelChange)="actualizarLineaEditar(i, { debe: +$event })"
                 class="w-full rounded-lg border border-slate-300 px-2 py-2 text-right text-sm sm:py-1.5" />
             </div>
             <div class="col-span-1 sm:col-span-3">
               <label class="mb-1 block text-xs text-slate-500 sm:hidden">Haber</label>
-              <input type="number" min="0" step="0.01" [ngModel]="l.haber" (focus)="seleccionarTodo($event)"
+              <input type="number" inputmode="decimal" min="0" step="0.01" [ngModel]="l.haber" (focus)="seleccionarTodo($event)"
                 (ngModelChange)="actualizarLineaEditar(i, { haber: +$event })"
                 class="w-full rounded-lg border border-slate-300 px-2 py-2 text-right text-sm sm:py-1.5" />
             </div>
@@ -986,16 +1022,16 @@
 
         <div class="flex flex-wrap items-center gap-4 pt-2 text-sm">
           <span class="text-slate-600">
-            Debe: <span class="font-mono font-medium">{{ totalesEditar().debe.toFixed(2) }}</span>
+            Debe: <span class="font-mono font-medium">{{ monto(totalesEditar().debe) }}</span>
           </span>
           <span class="text-slate-600">
-            Haber: <span class="font-mono font-medium">{{ totalesEditar().haber.toFixed(2) }}</span>
+            Haber: <span class="font-mono font-medium">{{ monto(totalesEditar().haber) }}</span>
           </span>
           @if (totalesEditar().debeCentavos === 0 && totalesEditar().haberCentavos === 0) {
           <span class="text-slate-400">Sin montos</span>
           } @else if (!totalesEditar().cuadra) {
           <span class="font-medium text-red-600">
-            Diferencia: {{ totalesEditar().diferencia.toFixed(2) }}
+            Diferencia: {{ monto(totalesEditar().diferencia) }}
           </span>
           } @else {
           <span class="font-medium text-green-600">Cuadra OK</span>

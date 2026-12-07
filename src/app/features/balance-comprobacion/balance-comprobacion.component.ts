@@ -1,12 +1,15 @@
+import { RangoRapidoComponent } from '../../shared/rango-rapido.component';
+import { EsqueletoComponent } from '../../shared/esqueleto.component';
 import { CommonModule, DecimalPipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import {
   ChangeDetectionStrategy,
-  ChangeDetectorRef,
   Component,
+  DestroyRef,
   inject,
   signal,
 } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { ReportesService } from '../reportes/reportes.service';
 import {
@@ -30,7 +33,7 @@ function primerDiaAnioISO(): string {
 @Component({
   selector: 'app-balance-comprobacion',
   standalone: true,
-  imports: [CommonModule, FormsModule, DecimalPipe],
+  imports: [RangoRapidoComponent, EsqueletoComponent, CommonModule, FormsModule, DecimalPipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="space-y-4">
@@ -63,6 +66,9 @@ function primerDiaAnioISO(): string {
            Filtros
            ============================================================ -->
       <div class="grid grid-cols-1 gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:grid-cols-2 md:grid-cols-4">
+        <h2 class="text-sm font-semibold text-slate-800 sm:col-span-2 md:col-span-4">Filtros de consulta</h2>
+        <app-rango-rapido class="sm:col-span-2 md:col-span-4"
+          (seleccionado)="desde = $event.desde; hasta = $event.hasta" />
         <label class="text-sm">
           <span class="block text-slate-600">Desde</span>
           <input type="date" [(ngModel)]="desde"
@@ -107,18 +113,23 @@ function primerDiaAnioISO(): string {
         </div>
       }
 
-      @if (reporte(); as r) {
+      @if (cargando()) {
+        <app-esqueleto texto="Consultando el informe…" />
+      } @else if (reporte(); as r) {
         <!-- ============================================================
              Encabezado + banner OK/DESCUADRE
              ============================================================ -->
         <div class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
           <p class="text-xs text-slate-500">
-            Del {{ formatearFecha(r.desde) }} al {{ formatearFecha(r.hasta) }}
+            <strong class="text-slate-700">Filtros aplicados:</strong> Del {{ formatearFecha(r.desde) }} al {{ formatearFecha(r.hasta) }}
             · <span data-testid="criterio-cierre">{{ r.incluyeCierre ? 'Incluye el asiento de cierre anual' : 'Anterior al cierre (sin asiento de cierre)' }}</span>
-            @if (r.centroCosto) {
-              · Centro de costo: <strong>{{ r.centroCosto }}</strong>
-            }
+            · Centro de costo: <strong>{{ r.centroCosto || 'Todos' }}</strong>
           </p>
+          @if (filtrosPendientes()) {
+            <p role="status" class="mt-2 text-xs text-amber-800">
+              Hay cambios en los filtros. Pulsa Consultar para actualizar el informe y sus exportaciones.
+            </p>
+          }
           @if (r.cuadra) {
             <p class="mt-2 rounded-lg bg-emerald-50 px-3 py-2 text-sm font-medium text-emerald-800">
               ✅ OK: Suma del Debe = Suma del Haber · Saldo deudor = Saldo acreedor
@@ -285,7 +296,7 @@ function primerDiaAnioISO(): string {
 export class BalanceComprobacionComponent {
   private readonly api = inject(BalanceComprobacionService);
   private readonly reportesApi = inject(ReportesService);
-  private readonly cdr = inject(ChangeDetectorRef);
+  private readonly destroyRef = inject(DestroyRef);
 
   readonly centrosCosto = signal<string[]>([]);
   readonly reporte = signal<BalanceComprobacion | null>(null);
@@ -303,16 +314,26 @@ export class BalanceComprobacionComponent {
   }
 
   private cargarCentrosCosto(): void {
-    (this.reportesApi as any).centrosCosto?.().subscribe?.({
+    this.reportesApi.centrosCosto().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (cs: string[]) => this.centrosCosto.set(cs),
       error: () => this.centrosCosto.set([]),
     });
   }
 
+  filtrosPendientes(): boolean {
+    const r = this.reporte();
+    return !!r && (r.desde !== this.desde ||
+      r.hasta !== this.hasta ||
+      (r.centroCosto || '') !== this.centroCosto ||
+      r.incluyeCierre !== this.incluirCierre);
+  }
+
   consultar(): void {
     if (!this.desde || !this.hasta) return;
+    if (this.cargando()) return;
     this.cargando.set(true);
     this.error.set(null);
+    this.reporte.set(null);
 
     const filtros: FiltrosBalanceComprobacion = {
       desde: this.desde,
@@ -321,40 +342,40 @@ export class BalanceComprobacionComponent {
       incluirCierre: this.incluirCierre,
     };
 
-    this.api.consultar(filtros).subscribe({
+    this.api.consultar(filtros).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (r) => {
         this.reporte.set(r);
         this.cargando.set(false);
-        this.cdr.markForCheck();
       },
       error: (err: HttpErrorResponse) => {
         this.error.set(this.mensaje(err, 'No se pudo generar el Balance de Comprobación'));
         this.reporte.set(null);
         this.cargando.set(false);
-        this.cdr.markForCheck();
       },
     });
   }
 
   exportar(formato: 'pdf' | 'xlsx'): void {
-    if (!this.desde || !this.hasta) return;
+    const reporte = this.reporte();
+    if (!reporte || this.exportando()) return;
     this.exportando.set(formato);
+    this.error.set(null);
 
     const filtros: FiltrosBalanceComprobacion = {
-      desde: this.desde,
-      hasta: this.hasta,
-      centroCosto: this.centroCosto || null,
-      incluirCierre: this.incluirCierre,
+      desde: reporte.desde.slice(0, 10),
+      hasta: reporte.hasta.slice(0, 10),
+      centroCosto: reporte.centroCosto,
+      incluirCierre: reporte.incluyeCierre,
     };
 
     const obs$ = formato === 'pdf'
       ? this.api.exportarPdf(filtros)
       : this.api.exportarExcel(filtros);
 
-    obs$.subscribe({
+    obs$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (blob) => {
         const ext = formato === 'pdf' ? 'pdf' : 'xlsx';
-        this.api.descargar(blob, `balance-comprobacion-${this.desde}_${this.hasta}.${ext}`);
+        this.api.descargar(blob, `balance-comprobacion-${filtros.desde}_${filtros.hasta}.${ext}`);
         this.exportando.set(null);
       },
       error: (err: HttpErrorResponse) => {

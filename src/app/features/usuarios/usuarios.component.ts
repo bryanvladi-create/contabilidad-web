@@ -1,3 +1,4 @@
+import { ReglasClaveComponent } from '../../shared/reglas-clave.component';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -32,7 +33,7 @@ export const passwordTemporalValida = (valor: string): boolean =>
 
 @Component({
   selector: 'app-usuarios',
-  imports: [FormsModule],
+  imports: [ReglasClaveComponent, FormsModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './usuarios.component.html',
 })

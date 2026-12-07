@@ -40,6 +40,39 @@ describe('IVA / Formulario 104', () => {
     expect(fixture.nativeElement.textContent).toContain('Factura local');
   });
 
+  it('compara compras y ventas en centavos y evita una diferencia definitiva con documentos pendientes', () => {
+    const c = fixture.componentInstance;
+    const cuenta = (tipo: string, neto: string) => ({ id: tipo, tipo, neto, debe: '0.00', haber: '0.00' });
+    c.resumen.set({ periodo: '2026-11', cuentas: [
+      cuenta('IVA_COMPRAS', '4.50'), cuenta('IVA_VENTAS', '12.00'),
+    ] } as NonNullable<ReturnType<typeof c.resumen>>);
+    const vista = {
+      periodo: '2026-11', basesBrutas: [], notasAplicadas: [], pendientes: [],
+      basesNetas: [
+        { casilleroBaseBruta: '500', baseNeta: '30.00', ivaNetoEnDocumentos: '4.50' },
+        { casilleroBaseBruta: '401', baseNeta: '70.00', ivaNetoEnDocumentos: '10.50' },
+      ],
+    };
+    c.vista.set(vista);
+    fixture.detectChanges();
+    expect(c.cotejoIva()?.filas.map((fila) => fila.diferencia)).toEqual(['0,00', '1,50']);
+    c.vista.set({ ...vista, pendientes: [{ referencia: 'NC', motivo: 'Falta factura original' }] });
+    expect(c.cotejoIva()?.filas.every((fila) => fila.diferencia === null)).toBe(true);
+  });
+
+  it('compara únicamente el IVA contabilizado de ambos meses y conserva sus importes', () => {
+    const c = fixture.componentInstance;
+    c.consultar();
+    const cuenta = { id: 'iva', nombre: 'IVA ventas', codigo: '2.1.1', tipo: 'IVA_VENTAS',
+      neto: '15.01', debe: '0.00', haber: '15.01', movimientos: 1 };
+    http.expectOne(`${RUTA}?periodo=2026-11`).flush({ periodo: '2026-11', cuentas: [cuenta] });
+    c.periodoComparacion = '2026-10';
+    c.consultarComparacion();
+    http.expectOne(`${RUTA}?periodo=2026-10`).flush({ periodo: '2026-10', cuentas: [{ ...cuenta, neto: '7.99' }] });
+    expect(c.comparacionContable().map((fila) => fila.importesExactos)).toEqual([[null, null], ['15,01', '7,99']]);
+    expect(c.vista()).toBeNull();
+  });
+
   it('genera una entrada de ejemplo para el mes y muestra los pendientes devueltos', () => {
     const componente = fixture.componentInstance;
     componente.usarEjemplo();

@@ -66,13 +66,13 @@
           <button
             type="button"
             (click)="exportarBalancePdf()"
-            [disabled]="exportandoBalance()"
+            [disabled]="exportandoBalance() || !balance()"
             class="w-full rounded-lg border border-slate-300 px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 disabled:opacity-50 sm:w-auto"
           >{{ exportandoBalance() ? 'Exportando…' : 'Exportar PDF' }}</button>
           <button
             type="button"
             (click)="exportarBalanceExcel()"
-            [disabled]="exportandoBalance()"
+            [disabled]="exportandoBalance() || !balance()"
             class="w-full rounded-lg border border-slate-300 px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 disabled:opacity-50 sm:w-auto"
           >Exportar Excel</button>
         </div>
@@ -84,8 +84,21 @@
     }
 
     @if (cargandoBalance()) {
-      <p class="text-sm text-slate-500">Cargando balance…</p>
+      <app-esqueleto texto="Cargando balance…" />
     } @else if (balance(); as b) {
+      <app-grafico-financiero titulo="Situación financiera" [filas]="estructuraBalance()"
+        [series]="b.comparativo ? [b.corteAl, b.comparativo.fechaCorte] : [b.corteAl]"
+        descripcion="Activos, pasivos y patrimonio al corte mostrado." />
+      @if (!b.cuadra) {
+        <p role="status" class="rounded-lg border-l-4 border-estado-pendiente bg-amber-50 p-3 text-sm text-amber-900">El balance presenta un descuadre al corte consultado.</p>
+      }
+      <div class="grid gap-3 xl:grid-cols-2">
+        <app-grafico-financiero titulo="Composición de activos" [filas]="categoriasActivo()"
+          [series]="b.comparativo ? [b.corteAl, b.comparativo.fechaCorte] : [b.corteAl]" />
+        <app-grafico-financiero titulo="Composición de pasivos" [filas]="categoriasPasivo()"
+          [series]="b.comparativo ? [b.corteAl, b.comparativo.fechaCorte] : [b.corteAl]" />
+      </div>
+
       <!-- Balance desktop -->
       <div class="hidden overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm lg:block">
         <table class="w-full text-left text-sm">
@@ -392,10 +405,10 @@
           <button type="button" (click)="cargarResultados()" class="w-full rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800 sm:col-span-2 lg:w-auto">Actualizar</button>
         </div>
         <div class="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
-          <button type="button" (click)="exportarResultadosPdf()" [disabled]="exportandoResultados()" class="w-full rounded-lg border border-slate-300 px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 disabled:opacity-50 sm:w-auto">
+          <button type="button" (click)="exportarResultadosPdf()" [disabled]="exportandoResultados() || !resultados()" class="w-full rounded-lg border border-slate-300 px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 disabled:opacity-50 sm:w-auto">
             {{ exportandoResultados() ? 'Exportando…' : 'Exportar PDF' }}
           </button>
-          <button type="button" (click)="exportarResultadosExcel()" [disabled]="exportandoResultados()" class="w-full rounded-lg border border-slate-300 px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 disabled:opacity-50 sm:w-auto">Exportar Excel</button>
+          <button type="button" (click)="exportarResultadosExcel()" [disabled]="exportandoResultados() || !resultados()" class="w-full rounded-lg border border-slate-300 px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 disabled:opacity-50 sm:w-auto">Exportar Excel</button>
         </div>
       </div>
     </div>
@@ -405,8 +418,11 @@
     }
 
     @if (cargandoResultados()) {
-      <p class="text-sm text-slate-500">Cargando estado de resultados…</p>
+      <app-esqueleto texto="Cargando estado de resultados…" />
     } @else if (resultados(); as r) {
+      <app-grafico-financiero titulo="Cómo se forma el resultado neto" tipo="cascada"
+        [descripcion]="'Estado de Resultados · ' + r.desde + ' a ' + r.hasta" [filas]="cascadaResultados()" />
+
       <!-- Estado de resultados: escritorio -->
       <div class="hidden overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm lg:block">
         <table class="w-full text-left text-sm">
@@ -774,10 +790,10 @@
           <button type="button" (click)="cargarTerceros()" class="w-full rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800 sm:col-span-2 lg:w-auto">Actualizar</button>
         </div>
         <div class="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
-          <button type="button" (click)="exportarTercerosPdf()" [disabled]="exportandoTerceros()" class="w-full rounded-lg border border-slate-300 px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 disabled:opacity-50 sm:w-auto">
+          <button type="button" (click)="exportarTercerosPdf()" [disabled]="exportandoTerceros() || !saldosTerceros()" class="w-full rounded-lg border border-slate-300 px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 disabled:opacity-50 sm:w-auto">
             {{ exportandoTerceros() ? 'Exportando…' : 'Exportar PDF' }}
           </button>
-          <button type="button" (click)="exportarTercerosExcel()" [disabled]="exportandoTerceros()" class="w-full rounded-lg border border-slate-300 px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 disabled:opacity-50 sm:w-auto">Exportar Excel</button>
+          <button type="button" (click)="exportarTercerosExcel()" [disabled]="exportandoTerceros() || !saldosTerceros()" class="w-full rounded-lg border border-slate-300 px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 disabled:opacity-50 sm:w-auto">Exportar Excel</button>
         </div>
       </div>
       @if (saldosTerceros()?.cuentas?.length) {
@@ -795,8 +811,14 @@
     }
 
     @if (cargandoTerceros()) {
-      <p class="text-sm text-slate-500">Cargando saldos…</p>
+      <app-esqueleto texto="Cargando saldos…" />
     } @else if (saldosTerceros(); as s) {
+      @if (mayoresSaldos().length) {
+        <app-grafico-financiero titulo="Mayores saldos al corte" tipo="horizontal" [filas]="mayoresSaldos()"
+          [descripcion]="'Hasta cinco saldos positivos de ' + (s.tipo === 'CXC' ? 'clientes' : 'proveedores') + ' al ' + s.hasta + '. El informe conserva todos los saldos.'"
+          (detalle)="abrirAuxiliarDesdeGrafico($event)" />
+      }
+
       @if (s.cuentas.length === 0) {
         <div class="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
           No hay cuentas marcadas como <strong>{{ s.tipo }}</strong> en esta empresa.
@@ -935,8 +957,8 @@
         </div>
         <div class="flex items-end gap-2 lg:col-span-2">
           <button type="button" (click)="cargarAuxiliar()" class="w-full rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800 sm:w-auto">Actualizar</button>
-          <button type="button" (click)="exportarAuxiliarPdf()" [disabled]="exportandoAuxiliar()" class="w-full rounded-lg border border-slate-300 px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 disabled:opacity-50 sm:w-auto">{{ exportandoAuxiliar() ? 'Exportando…' : 'PDF' }}</button>
-          <button type="button" (click)="exportarAuxiliarExcel()" [disabled]="exportandoAuxiliar()" class="w-full rounded-lg border border-slate-300 px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 disabled:opacity-50 sm:w-auto">Excel</button>
+          <button type="button" (click)="exportarAuxiliarPdf()" [disabled]="exportandoAuxiliar() || !libroAuxiliar()" class="w-full rounded-lg border border-slate-300 px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 disabled:opacity-50 sm:w-auto">{{ exportandoAuxiliar() ? 'Exportando…' : 'PDF' }}</button>
+          <button type="button" (click)="exportarAuxiliarExcel()" [disabled]="exportandoAuxiliar() || !libroAuxiliar()" class="w-full rounded-lg border border-slate-300 px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 disabled:opacity-50 sm:w-auto">Excel</button>
         </div>
       </div>
 
@@ -944,7 +966,7 @@
         <p class="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800">{{ errorAuxiliar() }}</p>
       }
       @if (cargandoAuxiliar()) {
-        <p class="mt-4 text-sm text-slate-500">Cargando movimientos…</p>
+        <app-esqueleto texto="Cargando movimientos…" />
       } @else if (libroAuxiliar(); as la) {
         <!-- Libro auxiliar desktop -->
         <div class="mt-4 hidden overflow-hidden rounded-lg border border-slate-200 bg-white md:block">

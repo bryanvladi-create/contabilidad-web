@@ -1,13 +1,19 @@
+import { FilaGrafico, GraficoFinancieroComponent } from '../../shared/visualizacion/grafico-financiero.component';
+import { EsqueletoComponent } from '../../shared/esqueleto.component';
 import {
   ChangeDetectionStrategy,
   Component,
+  computed,
+  DestroyRef,
   inject,
   signal,
+  WritableSignal,
 } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { DecimalPipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { Observable, Subscription, finalize } from 'rxjs';
 import { AuthService } from '../../core/auth.service';
 import {
   BalanceGeneral,
@@ -40,13 +46,15 @@ function primerDiaDelAnioISO(): string {
 
 @Component({
   selector: 'app-reportes',
-  imports: [FormsModule, DecimalPipe],
+  imports: [GraficoFinancieroComponent, EsqueletoComponent, FormsModule, DecimalPipe],
   templateUrl: './reportes.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ReportesComponent {
   private readonly api = inject(ReportesService);
   private readonly auth = inject(AuthService);
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly consultas = new Map<Tab | 'auxiliar', Subscription>();
 
   readonly tab = signal<Tab>('balance');
 
@@ -88,6 +96,52 @@ export class ReportesComponent {
   readonly errorAuxiliar = signal<string | null>(null);
   readonly exportandoAuxiliar = signal(false);
 
+  readonly categoriasActivo = computed(() => this.categoriasBalance('activo'));
+  readonly categoriasPasivo = computed(() => this.categoriasBalance('pasivo'));
+  readonly estructuraBalance = computed<FilaGrafico[]>(() => {
+    const b = this.balance();
+    if (!b || !(b.activo.categorias.length || b.pasivo.categorias.length || b.patrimonio.lineas.length)) return [];
+    return [
+      { etiqueta: 'Activos', valores: [b.activo.total, ...(b.comparativo ? [b.comparativo.activo.total] : [])] },
+      { etiqueta: 'Pasivos', valores: [b.pasivo.total, ...(b.comparativo ? [b.comparativo.pasivo.total] : [])] },
+      { etiqueta: 'Patrimonio', valores: [b.patrimonio.total, ...(b.comparativo ? [b.comparativo.patrimonio.total] : [])] },
+    ];
+  });
+  readonly cascadaResultados = computed<FilaGrafico[]>(() => {
+    const r = this.resultados();
+    if (!r || !(r.ingresos.categorias.length || r.gastos.categorias.length || r.costoVenta?.categorias.length)) return [];
+    const filas: FilaGrafico[] = [{ etiqueta: 'Ingresos', valores: [r.ingresos.total] }];
+    if (r.costoVenta && r.utilidadBruta != null) {
+      filas.push({ etiqueta: 'Costo de ventas', valores: [-r.costoVenta.total], tramo: [r.ingresos.total, r.utilidadBruta] });
+      filas.push({ etiqueta: 'Utilidad bruta', valores: [r.utilidadBruta] });
+    }
+    filas.push({ etiqueta: 'Gastos', valores: [-r.gastos.total], tramo: [r.utilidadBruta ?? r.ingresos.total, r.utilidadOperacional] });
+    filas.push({ etiqueta: 'Resultado neto', valores: [r.utilidadNeta] });
+    return filas;
+  });
+  readonly mayoresSaldos = computed<FilaGrafico[]>(() =>
+    (this.saldosTerceros()?.terceros ?? [])
+      .filter((fila) => fila.saldo > 0)
+      .slice(0, 5)
+      .map((fila) => ({ id: fila.terceroId, etiqueta: fila.razonSocial, valores: [fila.saldo] })),
+  );
+
+  private categoriasBalance(tipo: 'activo' | 'pasivo'): FilaGrafico[] {
+    const balance = this.balance();
+    if (!balance) return [];
+    const actuales = new Map(balance[tipo].categorias.map((fila) => [fila.codigo, fila]));
+    const anteriores = new Map((balance.comparativo?.[tipo].categorias ?? []).map((fila) => [fila.codigo, fila]));
+    return [...new Set([...actuales.keys(), ...anteriores.keys()])].sort().map((codigo) => ({
+      etiqueta: (actuales.get(codigo) ?? anteriores.get(codigo))!.etiqueta,
+      valores: [actuales.get(codigo)?.subtotal ?? 0, ...(balance.comparativo ? [anteriores.get(codigo)?.subtotal ?? 0] : [])],
+    }));
+  }
+
+  abrirAuxiliarDesdeGrafico(id: string): void {
+    const tercero = this.saldosTerceros()?.terceros.find((fila) => fila.terceroId === id);
+    if (tercero) this.abrirModalAuxiliar(tercero);
+  }
+
   constructor() {
     this.cargarBalance();
     this.cargarResultados();
@@ -126,18 +180,10 @@ export class ReportesComponent {
   // ===========================================================================
 
   cargarBalance(): void {
-    this.cargandoBalance.set(true);
-    this.errorBalance.set(null);
-    this.api.balanceGeneral(this.hastaBalance(), this.comparar()).subscribe({
-      next: (data) => {
-        this.balance.set(data);
-        this.cargandoBalance.set(false);
-      },
-      error: (err: HttpErrorResponse) => {
-        this.errorBalance.set(this.mensajeDeError(err, 'No se pudo cargar el balance'));
-        this.cargandoBalance.set(false);
-      },
-    });
+    this.consultar(
+      'balance', this.api.balanceGeneral(this.hastaBalance(), this.comparar()),
+      this.balance, this.cargandoBalance, this.errorBalance, 'No se pudo cargar el balance',
+    );
   }
 
   // ===========================================================================
@@ -145,22 +191,10 @@ export class ReportesComponent {
   // ===========================================================================
 
   cargarResultados(): void {
-    this.cargandoResultados.set(true);
-    this.errorResultados.set(null);
-    this.api
-      .estadoResultados(this.desdeResultados(), this.hastaResultados(), this.comparar())
-      .subscribe({
-        next: (data) => {
-          this.resultados.set(data);
-          this.cargandoResultados.set(false);
-        },
-        error: (err: HttpErrorResponse) => {
-          this.errorResultados.set(
-            this.mensajeDeError(err, 'No se pudo cargar el estado de resultados'),
-          );
-          this.cargandoResultados.set(false);
-        },
-      });
+    this.consultar(
+      'resultados', this.api.estadoResultados(this.desdeResultados(), this.hastaResultados(), this.comparar()),
+      this.resultados, this.cargandoResultados, this.errorResultados, 'No se pudo cargar el estado de resultados',
+    );
   }
 
   // ===========================================================================
@@ -173,48 +207,28 @@ export class ReportesComponent {
   }
 
   cargarTerceros(): void {
-    this.cargandoTerceros.set(true);
-    this.errorTerceros.set(null);
-    this.api.saldoTerceros(this.tipoTercero(), this.hastaTerceros()).subscribe({
-      next: (data) => {
-        this.saldosTerceros.set(data);
-        this.cargandoTerceros.set(false);
-      },
-      error: (err: HttpErrorResponse) => {
-        this.errorTerceros.set(
-          this.mensajeDeError(err, 'No se pudo cargar el saldo por tercero'),
-        );
-        this.cargandoTerceros.set(false);
-      },
-    });
+    this.consultar(
+      'terceros', this.api.saldoTerceros(this.tipoTercero(), this.hastaTerceros()),
+      this.saldosTerceros, this.cargandoTerceros, this.errorTerceros, 'No se pudo cargar el saldo por tercero',
+    );
   }
 
   exportarTercerosPdf(): void {
-    this.exportandoTerceros.set(true);
-    this.errorTerceros.set(null);
-    this.api
-      .descargarSaldoTercerosPdf(this.tipoTercero(), this.hastaTerceros())
-      .subscribe({
-        next: () => this.exportandoTerceros.set(false),
-        error: (err) => {
-          this.exportandoTerceros.set(false);
-          this.errorTerceros.set(this.mensajeDeError(err, 'No se pudo exportar el PDF'));
-        },
-      });
+    const r = this.saldosTerceros();
+    if (!r || this.exportandoTerceros()) return;
+    this.exportar(
+      this.api.descargarSaldoTercerosPdf(r.tipo, r.hasta.slice(0, 10)),
+      this.exportandoTerceros, this.errorTerceros, 'No se pudo exportar el PDF',
+    );
   }
 
   exportarTercerosExcel(): void {
-    this.exportandoTerceros.set(true);
-    this.errorTerceros.set(null);
-    this.api
-      .descargarSaldoTercerosExcel(this.tipoTercero(), this.hastaTerceros())
-      .subscribe({
-        next: () => this.exportandoTerceros.set(false),
-        error: (err) => {
-          this.exportandoTerceros.set(false);
-          this.errorTerceros.set(this.mensajeDeError(err, 'No se pudo exportar el Excel'));
-        },
-      });
+    const r = this.saldosTerceros();
+    if (!r || this.exportandoTerceros()) return;
+    this.exportar(
+      this.api.descargarSaldoTercerosExcel(r.tipo, r.hasta.slice(0, 10)),
+      this.exportandoTerceros, this.errorTerceros, 'No se pudo exportar el Excel',
+    );
   }
 
   // ===========================================================================
@@ -227,7 +241,7 @@ export class ReportesComponent {
     identificacion: string;
   }): void {
     this.modalAuxiliar.set({
-      tipo: this.tipoTercero(),
+      tipo: this.saldosTerceros()?.tipo ?? this.tipoTercero(),
       terceroId: t.terceroId,
       razonSocial: t.razonSocial,
       identificacion: t.identificacion,
@@ -238,62 +252,38 @@ export class ReportesComponent {
   }
 
   cerrarModalAuxiliar(): void {
+    this.consultas.get('auxiliar')?.unsubscribe();
+    this.cargandoAuxiliar.set(false);
     this.modalAuxiliar.set(null);
     this.libroAuxiliar.set(null);
     this.errorAuxiliar.set(null);
   }
 
   cargarAuxiliar(): void {
-    const m = this.modalAuxiliar();
-    if (!m) return;
-    this.cargandoAuxiliar.set(true);
-    this.errorAuxiliar.set(null);
-    this.api
-      .libroAuxiliar(m.tipo, m.terceroId, this.desdeAuxiliar(), this.hastaAuxiliar())
-      .subscribe({
-        next: (data) => {
-          this.libroAuxiliar.set(data);
-          this.cargandoAuxiliar.set(false);
-        },
-        error: (err: HttpErrorResponse) => {
-          this.errorAuxiliar.set(
-            this.mensajeDeError(err, 'No se pudo cargar el libro auxiliar'),
-          );
-          this.cargandoAuxiliar.set(false);
-        },
-      });
+    const modal = this.modalAuxiliar();
+    if (!modal) return;
+    this.consultar(
+      'auxiliar', this.api.libroAuxiliar(modal.tipo, modal.terceroId, this.desdeAuxiliar(), this.hastaAuxiliar()),
+      this.libroAuxiliar, this.cargandoAuxiliar, this.errorAuxiliar, 'No se pudo cargar el libro auxiliar',
+    );
   }
 
   exportarAuxiliarPdf(): void {
-    const m = this.modalAuxiliar();
-    if (!m) return;
-    this.exportandoAuxiliar.set(true);
-    this.errorAuxiliar.set(null);
-    this.api
-      .descargarLibroAuxiliarPdf(m.tipo, m.terceroId, this.desdeAuxiliar(), this.hastaAuxiliar())
-      .subscribe({
-        next: () => this.exportandoAuxiliar.set(false),
-        error: (err) => {
-          this.exportandoAuxiliar.set(false);
-          this.errorAuxiliar.set(this.mensajeDeError(err, 'No se pudo exportar el PDF'));
-        },
-      });
+    const r = this.libroAuxiliar();
+    if (!r || this.exportandoAuxiliar()) return;
+    this.exportar(
+      this.api.descargarLibroAuxiliarPdf(r.tipo, r.tercero.id, r.desde.slice(0, 10), r.hasta.slice(0, 10)),
+      this.exportandoAuxiliar, this.errorAuxiliar, 'No se pudo exportar el PDF',
+    );
   }
 
   exportarAuxiliarExcel(): void {
-    const m = this.modalAuxiliar();
-    if (!m) return;
-    this.exportandoAuxiliar.set(true);
-    this.errorAuxiliar.set(null);
-    this.api
-      .descargarLibroAuxiliarExcel(m.tipo, m.terceroId, this.desdeAuxiliar(), this.hastaAuxiliar())
-      .subscribe({
-        next: () => this.exportandoAuxiliar.set(false),
-        error: (err) => {
-          this.exportandoAuxiliar.set(false);
-          this.errorAuxiliar.set(this.mensajeDeError(err, 'No se pudo exportar el Excel'));
-        },
-      });
+    const r = this.libroAuxiliar();
+    if (!r || this.exportandoAuxiliar()) return;
+    this.exportar(
+      this.api.descargarLibroAuxiliarExcel(r.tipo, r.tercero.id, r.desde.slice(0, 10), r.hasta.slice(0, 10)),
+      this.exportandoAuxiliar, this.errorAuxiliar, 'No se pudo exportar el Excel',
+    );
   }
 
   // ===========================================================================
@@ -325,55 +315,75 @@ export class ReportesComponent {
   // ===========================================================================
 
   exportarBalancePdf(): void {
-    this.exportandoBalance.set(true);
-    this.errorBalance.set(null);
-    this.api.descargarBalanceGeneralPdf(this.hastaBalance(), this.comparar()).subscribe({
-      next: () => this.exportandoBalance.set(false),
-      error: (err) => {
-        this.exportandoBalance.set(false);
-        this.errorBalance.set(this.mensajeDeError(err, 'No se pudo exportar el PDF'));
-      },
-    });
+    const r = this.balance();
+    if (!r || this.exportandoBalance()) return;
+    this.exportar(
+      this.api.descargarBalanceGeneralPdf(r.corteAl.slice(0, 10), Boolean(r.comparativo)),
+      this.exportandoBalance, this.errorBalance, 'No se pudo exportar el PDF',
+    );
   }
 
   exportarBalanceExcel(): void {
-    this.exportandoBalance.set(true);
-    this.errorBalance.set(null);
-    this.api.descargarBalanceGeneralExcel(this.hastaBalance(), this.comparar()).subscribe({
-      next: () => this.exportandoBalance.set(false),
-      error: (err) => {
-        this.exportandoBalance.set(false);
-        this.errorBalance.set(this.mensajeDeError(err, 'No se pudo exportar el Excel'));
-      },
-    });
+    const r = this.balance();
+    if (!r || this.exportandoBalance()) return;
+    this.exportar(
+      this.api.descargarBalanceGeneralExcel(r.corteAl.slice(0, 10), Boolean(r.comparativo)),
+      this.exportandoBalance, this.errorBalance, 'No se pudo exportar el Excel',
+    );
   }
 
   exportarResultadosPdf(): void {
-    this.exportandoResultados.set(true);
-    this.errorResultados.set(null);
-    this.api
-      .descargarEstadoResultadosPdf(this.desdeResultados(), this.hastaResultados(), this.comparar())
-      .subscribe({
-        next: () => this.exportandoResultados.set(false),
-        error: (err) => {
-          this.exportandoResultados.set(false);
-          this.errorResultados.set(this.mensajeDeError(err, 'No se pudo exportar el PDF'));
-        },
-      });
+    const r = this.resultados();
+    if (!r || this.exportandoResultados()) return;
+    this.exportar(
+      this.api.descargarEstadoResultadosPdf(r.desde.slice(0, 10), r.hasta.slice(0, 10), Boolean(r.comparativo)),
+      this.exportandoResultados, this.errorResultados, 'No se pudo exportar el PDF',
+    );
   }
 
   exportarResultadosExcel(): void {
-    this.exportandoResultados.set(true);
-    this.errorResultados.set(null);
-    this.api
-      .descargarEstadoResultadosExcel(this.desdeResultados(), this.hastaResultados(), this.comparar())
-      .subscribe({
-        next: () => this.exportandoResultados.set(false),
-        error: (err) => {
-          this.exportandoResultados.set(false);
-          this.errorResultados.set(this.mensajeDeError(err, 'No se pudo exportar el Excel'));
-        },
-      });
+    const r = this.resultados();
+    if (!r || this.exportandoResultados()) return;
+    this.exportar(
+      this.api.descargarEstadoResultadosExcel(r.desde.slice(0, 10), r.hasta.slice(0, 10), Boolean(r.comparativo)),
+      this.exportandoResultados, this.errorResultados, 'No se pudo exportar el Excel',
+    );
+  }
+
+  private consultar<T>(
+    clave: Tab | 'auxiliar',
+    peticion: Observable<T>,
+    resultado: WritableSignal<T | null>,
+    cargando: WritableSignal<boolean>,
+    error: WritableSignal<string | null>,
+    mensaje: string,
+  ): void {
+    this.consultas.get(clave)?.unsubscribe();
+    resultado.set(null);
+    error.set(null);
+    cargando.set(true);
+    this.consultas.set(clave, peticion.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: (datos) => resultado.set(datos),
+      error: (err: HttpErrorResponse) => {
+        cargando.set(false);
+        error.set(this.mensajeDeError(err, mensaje));
+      },
+      complete: () => cargando.set(false),
+    }));
+  }
+
+  private exportar(
+    peticion: Observable<void>,
+    exportando: WritableSignal<boolean>,
+    error: WritableSignal<string | null>,
+    mensaje: string,
+  ): void {
+    exportando.set(true);
+    error.set(null);
+    peticion.pipe(
+      takeUntilDestroyed(this.destroyRef),
+      finalize(() => exportando.set(false)),
+    ).subscribe({ error: (err: HttpErrorResponse) => error.set(this.mensajeDeError(err, mensaje)) });
   }
 
   private mensajeDeError(err: HttpErrorResponse, porDefecto: string): string {

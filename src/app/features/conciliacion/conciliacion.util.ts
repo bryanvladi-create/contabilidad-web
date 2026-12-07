@@ -41,6 +41,10 @@ export interface ResultadoConciliacion {
     diferenciaFinalCentavos: string;
     coinciden: boolean;
   } | null;
+  importacion?: {
+    columnas: { campo: 'fecha' | 'descripcion' | 'monto' | 'tipo' | 'debito' | 'credito'; encabezado: string; numero: number }[];
+    muestra: TransaccionBancaria[];
+  };
   creadoEn?: string;
   cuentaId: string;
   totalTransaccionesBanco: number;

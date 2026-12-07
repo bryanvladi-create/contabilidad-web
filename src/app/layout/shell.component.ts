@@ -42,7 +42,11 @@ type ItemMenu = ItemLink | ItemGrupo;
   imports: [RouterOutlet, RouterLink, RouterLinkActive],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="flex h-screen overflow-hidden bg-slate-100">
+    <div class="flex h-dvh overflow-hidden bg-slate-100">
+      <a href="#contenido-principal" (click)="enfocarContenido($event, contenido)"
+        class="sr-only focus:not-sr-only focus:absolute focus:left-3 focus:top-3 focus:z-[60] focus:rounded-lg focus:bg-white focus:px-4 focus:py-2 focus:text-slate-900">
+        Ir al contenido
+      </a>
       <!-- Backdrop móvil -->
       @if (sidebarAbierto()) {
         <div
@@ -54,20 +58,27 @@ type ItemMenu = ItemLink | ItemGrupo;
 
       <!-- Sidebar -->
       <aside
-        class="fixed inset-y-0 left-0 z-50 flex w-64 shrink-0 flex-col overflow-y-auto bg-slate-900 text-slate-200 transition-transform duration-200 ease-in-out md:static md:translate-x-0"
+        id="menu-principal"
+        class="panel-lateral fixed inset-y-0 left-0 z-50 flex w-64 shrink-0 md:visible flex-col overflow-y-auto border-r border-slate-800 text-slate-200 motion-safe:transition-transform motion-safe:duration-200 md:static md:translate-x-0"
+        [class.invisible]="!sidebarAbierto()"
         [class.-translate-x-full]="!sidebarAbierto()"
+        (keydown.escape)="cerrarSidebar(); abrirMenu.focus()"
         aria-label="Menú principal"
       >
         <div
           class="flex items-center justify-between border-b border-slate-800 px-5 py-4"
         >
-          <div>
-            <p class="text-lg font-semibold text-white">Contabilidad General</p>
-            <p class="text-xs text-slate-400">Gestión contable</p>
-          </div>
+          <a routerLink="/" (click)="cerrarSidebar()" class="flex min-w-0 items-center gap-3 rounded-lg">
+            <span class="grid size-9 shrink-0 place-items-center rounded-xl bg-sky-300 text-slate-950" aria-hidden="true">
+              <svg class="size-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" viewBox="0 0 24 24">
+                <path d="M5 18V6a2 2 0 0 1 2-2h12v16H7a2 2 0 0 1 0-4h12M9 8h6m-6 4h4" />
+              </svg>
+            </span>
+            <span class="text-sm font-semibold leading-tight tracking-tight text-white">Contabilidad General</span>
+          </a>
           <button
             type="button"
-            (click)="cerrarSidebar()"
+            (click)="cerrarSidebar(); abrirMenu.focus()"
             class="rounded-lg p-1 text-slate-400 hover:bg-slate-800 hover:text-white md:hidden"
             aria-label="Cerrar menú"
           >
@@ -82,16 +93,20 @@ type ItemMenu = ItemLink | ItemGrupo;
           </button>
         </div>
 
-        <nav class="flex-1 space-y-1 p-2">
+        <nav aria-label="Navegación de la aplicación" class="flex-1 space-y-3 px-3 py-4">
           @for (item of menuFiltrado(); track item.etiqueta) {
             @if (item.tipo === 'link') {
               @if (item.listo) {
                 <a
                   [routerLink]="item.ruta"
-                  routerLinkActive="bg-slate-800 text-white"
+                  routerLinkActive="enlace-activo" ariaCurrentWhenActive="page"
                   (click)="cerrarSidebar()"
-                  class="block rounded-lg px-3 py-1.5 text-sm hover:bg-slate-800"
+                  class="enlace-menu flex items-center gap-2 rounded-lg px-3 py-2 text-sm hover:bg-white/5"
                 >
+                  <svg class="size-4 shrink-0 text-sky-300" fill="none" stroke="currentColor" stroke-width="1.7" viewBox="0 0 24 24" aria-hidden="true">
+                    @if (item.ruta === '/panel-control') { <path d="M3 3h7v7H3zm11 0h7v7h-7zM3 14h7v7H3zm11 0h7v7h-7z" /> }
+                    @else { <path d="M6 3h12v18H6zM9 8h6M9 12h6m-6 4h4" /> }
+                  </svg>
                   {{ item.etiqueta }}
                 </a>
               } @else {
@@ -108,7 +123,7 @@ type ItemMenu = ItemLink | ItemGrupo;
                   type="button"
                   (click)="toggleGrupo(item.etiqueta)"
                   [attr.aria-expanded]="!estaColapsado(item.etiqueta)"
-                  class="flex w-full items-center justify-between rounded-lg px-3 py-1.5 text-left text-xs font-semibold uppercase tracking-wide text-slate-400 hover:bg-slate-800"
+                  class="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-[0.13em] text-slate-400 hover:bg-white/5"
                 >
                   <span>{{ item.etiqueta }}</span>
                   <svg
@@ -128,14 +143,14 @@ type ItemMenu = ItemLink | ItemGrupo;
                 </button>
 
                 @if (!estaColapsado(item.etiqueta)) {
-                  <div class="mt-1 space-y-0.5 pl-2">
+                  <div class="ml-3 space-y-0.5 border-l border-slate-700/70 pl-2">
                     @for (sub of item.items; track sub.ruta) {
                       @if (sub.listo) {
                         <a
                           [routerLink]="sub.ruta"
-                          routerLinkActive="bg-slate-800 text-white"
+                          routerLinkActive="enlace-activo" ariaCurrentWhenActive="page"
                           (click)="cerrarSidebar()"
-                          class="block rounded-lg px-3 py-1 text-sm text-slate-300 hover:bg-slate-800"
+                          class="enlace-menu block rounded-lg px-3 py-2 text-sm text-slate-300 hover:bg-white/5"
                         >
                           {{ sub.etiqueta }}
                         </a>
@@ -163,9 +178,10 @@ type ItemMenu = ItemLink | ItemGrupo;
         >
           <div class="flex min-w-0 flex-1 items-center gap-2 sm:gap-3">
             <!-- Hamburguesa (solo móvil) -->
-            <button
+            <button #abrirMenu
               type="button"
               (click)="toggleSidebar()"
+              aria-controls="menu-principal" [attr.aria-expanded]="sidebarAbierto()"
               class="shrink-0 rounded-lg p-2 text-slate-700 hover:bg-slate-100 md:hidden"
               aria-label="Abrir menú"
             >
@@ -247,7 +263,7 @@ type ItemMenu = ItemLink | ItemGrupo;
           </div>
         </header>
 
-        <main class="flex-1 overflow-auto">
+        <main #contenido id="contenido-principal" tabindex="-1" class="flex-1 overflow-auto focus:outline-none">
           <div class="mx-auto w-full max-w-7xl p-4 sm:p-6">
             @if (mostrarPantalla()) {
               <router-outlet />
@@ -257,9 +273,25 @@ type ItemMenu = ItemLink | ItemGrupo;
       </div>
     </div>
   `,
+  styles: `
+    .panel-lateral {
+      background: radial-gradient(ellipse at top left, #18324c, transparent 16rem), #111b2d;
+    }
+
+    .enlace-menu.enlace-activo {
+      background-color: #203b57;
+      box-shadow: inset 2px 0 #7dd3fc;
+      color: #f0f9ff;
+    }
+  `,
 })
 export class ShellComponent {
   readonly auth = inject(AuthService);
+
+  enfocarContenido(evento: Event, contenido: HTMLElement): void {
+    evento.preventDefault();
+    contenido.focus();
+  }
   private readonly router = inject(Router);
   readonly etiquetaRol = etiquetaRol;
 

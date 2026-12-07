@@ -1,3 +1,9 @@
+import { ActivatedRoute, RouterLink } from '@angular/router';
+import { esFechaIso } from '../../shared/rango-rapido.component';
+import { CuentaPickerComponent } from './cuenta-picker.component';
+import { formatNumber } from '@angular/common';
+import { LOCALE_ID } from '@angular/core';
+import { EsqueletoComponent } from '../../shared/esqueleto.component';
 import {
   AfterViewChecked,
   AfterViewInit,
@@ -39,6 +45,14 @@ import {
   TipoOperacion,
   validarPrefillBanco,
 } from './asientos.service';
+import {
+  GuiaEspecial,
+  guiaParaOperacion,
+  indicacionesAsiento,
+  ladoConImporte,
+  orientarCuentas,
+  pistaCuenta,
+} from './orientacion-asiento';
 
 const TOLERANCIA_CENTAVOS = 0;
 const MAX_NOTA_CHARS = 2000;
@@ -92,7 +106,7 @@ type ModalAcciones =
 
 @Component({
   selector: 'app-asientos',
-  imports: [ReactiveFormsModule, FormsModule, TerceroPickerComponent, NgTemplateOutlet],
+  imports: [RouterLink, CuentaPickerComponent, EsqueletoComponent, ReactiveFormsModule, FormsModule, TerceroPickerComponent, NgTemplateOutlet],
   templateUrl: './asientos.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -157,6 +171,9 @@ export class AsientosComponent implements AfterViewInit, AfterViewChecked {
     this.cuentas().filter((c) => c.aceptaMovimiento !== false && c.activo),
   );
 
+  private readonly ruta = inject(ActivatedRoute, { optional: true });
+  readonly visitaMayor = signal<{ numero: string; fecha: string; cuenta: string; desde: string; hasta: string; centroCosto: string | null } | null>(null);
+
   readonly puedeCrear = computed(() => puedeEditar(this.auth.usuario(), 'asientos.crear', this.reloj.ahora()));
 
   /** Anular un asiento confirmado (POST /asientos/:id/reemplazar). */
@@ -176,6 +193,9 @@ export class AsientosComponent implements AfterViewInit, AfterViewChecked {
       );
     }
 
+    const visita = this.visitaMayor();
+    if (visita) lista = lista.filter((asiento) => String(asiento.numero) === visita.numero);
+
     const filtro = this.filtroRevisado();
     if (filtro === 'revisados') {
       lista = lista.filter((a) => a.revisado === true);
@@ -194,6 +214,14 @@ export class AsientosComponent implements AfterViewInit, AfterViewChecked {
   });
 
   private readonly valores = signal<ValoresForm>(this.snapshot());
+
+  readonly guiaEspecial = signal<GuiaEspecial>('');
+  private readonly guiaCrear = computed(() => guiaParaOperacion(this.valores().tipoOperacion, this.guiaEspecial()));
+  readonly indicacionesCrear = computed(() => indicacionesAsiento(this.guiaCrear()));
+  private readonly opcionesCrear = computed(() => orientarCuentas(this.cuentasMovimiento(), this.guiaCrear()));
+  private readonly opcionesEditar = computed(() =>
+    orientarCuentas(this.cuentasMovimiento(), guiaParaOperacion(this.formEditar().tipoOperacion)),
+  );
 
   private readonly cuentasPorId = computed(() => {
     const map = new Map<string, PlanCuenta>();
@@ -221,14 +249,26 @@ export class AsientosComponent implements AfterViewInit, AfterViewChecked {
     };
   });
 
-  readonly puedeGuardar = computed(() => {
-    if (!this.totales().cuadra) return false;
-    if (this.valores().lineas.length < 2) return false;
-    for (let i = 0; i < this.valores().lineas.length; i++) {
-      if (this.errorLinea(i) !== null) return false;
+  readonly pendientesAsiento = computed(() => {
+    const valores = this.valores();
+    const pendientes: string[] = [];
+    const totales = this.totales();
+    if (!valores.fecha) pendientes.push('Indica la fecha del asiento.');
+    if (!valores.glosa.trim()) pendientes.push('Escribe la glosa.');
+    else if (valores.glosa.length > 500) pendientes.push('La glosa admite hasta 500 caracteres.');
+    if (valores.lineas.length < 2) pendientes.push('Agrega al menos dos líneas.');
+    for (const [i, linea] of valores.lineas.entries()) {
+      const problema = !linea.cuentaId ? 'Selecciona la cuenta' : this.errorLinea(i);
+      if (problema) pendientes.push(`Línea ${i + 1} · ${problema}.`);
     }
-    return this.valores().glosa.trim().length > 0;
+    if (totales.diferencia) {
+      const lado = totales.debeCentavos > totales.haberCentavos ? 'Haber' : 'Debe';
+      pendientes.push(`Faltan USD ${this.monto(totales.diferencia)} en el ${lado}.`);
+    }
+    return pendientes;
   });
+
+  readonly puedeGuardar = computed(() => this.pendientesAsiento().length === 0 && this.totales().cuadra);
 
   readonly modalAcciones = signal<ModalAcciones>({ tipo: 'ninguno' });
   readonly motivoAnulacion = signal('');
@@ -324,6 +364,17 @@ export class AsientosComponent implements AfterViewInit, AfterViewChecked {
 
   constructor() {
     this.aplicarPrefillBanco();
+    const params = this.ruta?.snapshot.queryParamMap;
+    const numero = params?.get('numero');
+    const fecha = params?.get('fechaAsiento') ?? null;
+    const cuenta = params?.get('cuenta');
+    const desde = params?.get('desde') ?? null;
+    const hasta = params?.get('hasta') ?? null;
+    if (numero && /^\d+$/.test(numero) && cuenta && esFechaIso(fecha) && esFechaIso(desde) && esFechaIso(hasta)) {
+      this.visitaMayor.set({ numero, fecha, cuenta, desde, hasta, centroCosto: params?.get('centroCosto') ?? null });
+      this.fechaDesde.set(fecha);
+      this.fechaHasta.set(fecha);
+    }
     this.cargarAsientos();
     this.cargarCuentas();
     this.cargarTerceros();
@@ -333,6 +384,7 @@ export class AsientosComponent implements AfterViewInit, AfterViewChecked {
       .subscribe(() => this.valores.set(this.snapshot()));
 
     this.auth.empresaCambiando$.pipe(takeUntilDestroyed()).subscribe(() => {
+      this.visitaMayor.set(null);
       this.fechaDesde.set(null);
       this.fechaHasta.set(null);
       this.filtroRevisado.set('todos');
@@ -448,6 +500,28 @@ export class AsientosComponent implements AfterViewInit, AfterViewChecked {
     this.recalcular();
   }
 
+  opcionesCuentaCrear(indice: number) {
+    const lado = this.ladoLinea(this.valores().lineas[indice]);
+    return this.opcionesCrear()[lado ?? 'todas'];
+  }
+
+  opcionesCuentaEditar(linea: LineaValores) {
+    return this.opcionesEditar()[this.ladoLinea(linea) ?? 'todas'];
+  }
+
+  pistaCuentaCrear(indice: number): string | null {
+    return this.pistaCuentaLinea(this.valores().lineas[indice]);
+  }
+
+  pistaCuentaLinea(linea: LineaValores | undefined): string | null {
+    const cuenta = linea && this.cuentasPorId().get(linea.cuentaId);
+    return cuenta ? pistaCuenta(cuenta, this.ladoLinea(linea)) : null;
+  }
+
+  private ladoLinea(linea: LineaValores | undefined) {
+    return linea ? ladoConImporte(linea.debeCentavos, linea.haberCentavos) : null;
+  }
+
   errorLinea(i: number): string | null {
     const l = this.lineas.at(i);
     if (!l) return null;
@@ -459,6 +533,7 @@ export class AsientosComponent implements AfterViewInit, AfterViewChecked {
       return 'Una línea no puede tener cliente y proveedor a la vez';
     }
     if (!v.cuentaId && (debe > 0 || haber > 0)) return 'Falta seleccionar la cuenta';
+    if (debe < 0 || haber < 0) return 'Ingresa un importe positivo';
     if (debe > 0 && haber > 0) return 'Una linea no puede tener Debe y Haber a la vez';
     if (debe === 0 && haber === 0 && v.cuentaId) return 'Falta un monto en Debe o en Haber';
     return null;
@@ -482,6 +557,7 @@ export class AsientosComponent implements AfterViewInit, AfterViewChecked {
   }
 
   private ejecutarGuardar(estado: 'BORRADOR' | 'CONFIRMADO'): void {
+    if (this.guardando() || this.guardandoBorrador()) return;
     this.errorForm.set(null);
     this.exito.set(null);
 
@@ -599,6 +675,7 @@ export class AsientosComponent implements AfterViewInit, AfterViewChecked {
 
   private resetFormulario(): void {
     this.prefillBanco.set(null);
+    this.guiaEspecial.set('');
     this.lineas.clear();
     this.lineas.push(this.lineaVacia());
     this.lineas.push(this.lineaVacia());
@@ -617,6 +694,11 @@ export class AsientosComponent implements AfterViewInit, AfterViewChecked {
       .subscribe({
         next: (asientos) => {
           this.asientos.set(asientos);
+          const visita = this.visitaMayor();
+          if (visita) {
+            const asiento = asientos.find((fila) => String(fila.numero) === visita.numero);
+            if (asiento) this.expandidos.set(new Set([asiento.id]));
+          }
           this.cargando.set(false);
         },
         error: (err: HttpErrorResponse) => {
@@ -1264,8 +1346,10 @@ export class AsientosComponent implements AfterViewInit, AfterViewChecked {
       });
   }
 
+  private readonly locale = inject(LOCALE_ID);
+
   monto(v: unknown): string {
-    return (Number(v) || 0).toFixed(2);
+    return formatNumber(Number(v) || 0, this.locale, '1.2-2');
   }
 
   /** Helper de template: true si el valor numérico es > 0. */

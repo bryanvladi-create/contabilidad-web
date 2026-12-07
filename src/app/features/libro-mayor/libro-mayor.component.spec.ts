@@ -25,7 +25,7 @@ async function montar(desde: string): Promise<ComponentFixture<LibroMayorCompone
       provideRouter([]),
       { provide: LibroMayorService, useValue: { consultar: () => of(reporte(desde)) } },
       { provide: PlanCuentasService, useValue: { listar: () => of([]) } },
-      { provide: ReportesService, useValue: {} },
+      { provide: ReportesService, useValue: { centrosCosto: () => of([]) } },
     ],
   }).compileComponents();
   const f = TestBed.createComponent(LibroMayorComponent);

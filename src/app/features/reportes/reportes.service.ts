@@ -39,6 +39,8 @@ export interface BloqueResultados {
   gastos: { categorias: CategoriaReporte[]; total: number };
   utilidadOperacional: number;
   utilidadNeta: number;
+  /** Total del informe, incluye costo de ventas cuando existe. */
+  totalGastos?: number;
 }
 
 export interface EstadoResultados extends BloqueResultados {

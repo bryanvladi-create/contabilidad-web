@@ -44,18 +44,19 @@
         </label>
         <input
           formControlName="identificacion"
+              [attr.inputmode]="form.controls.tipoIdentificacion.value === 'PASAPORTE' ? 'text' : 'numeric'"
           placeholder="1790012345001"
           (input)="onIdentificacionInput($event)"
           class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
         />
-        @if (form.controls.identificacion.touched && form.controls.identificacion.invalid) {
+        @if ((form.controls.identificacion.dirty || form.controls.identificacion.touched) && form.controls.identificacion.invalid) {
           <p class="mt-1 text-xs text-red-600">
             @if (form.controls.identificacion.errors?.['required']) {
               La identificación es obligatoria
             } @else if (form.controls.identificacion.errors?.['formatoRuc']) {
-              El RUC debe tener 13 dígitos numéricos
+              Llevas {{ form.controls.identificacion.value.length }} de 13 dígitos.
             } @else if (form.controls.identificacion.errors?.['formatoCedula']) {
-              La cédula debe tener 10 dígitos numéricos
+              Llevas {{ form.controls.identificacion.value.length }} de 10 dígitos.
             } @else if (form.controls.identificacion.errors?.['formatoPasaporte']) {
               El pasaporte debe tener 5 a 20 caracteres alfanuméricos
             } @else if (form.controls.identificacion.errors?.['formatoConsumidorFinal']) {
@@ -90,7 +91,7 @@
         </label>
         <input
           formControlName="telefono"
-          inputmode="numeric"
+          type="tel" inputmode="tel" autocomplete="tel"
           (input)="onTelefonoInput($event)"
           class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
         />
@@ -136,7 +137,7 @@
 
   <div class="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm">
     @if (cargando()) {
-      <p class="p-5 text-sm text-slate-500">Cargando clientes...</p>
+      <app-esqueleto texto="Cargando clientes..." />
     } @else if (errorCarga()) {
       <p class="p-5 text-sm text-red-600">{{ errorCarga() }}</p>
     } @else if (clientesFiltrados().length === 0) {
@@ -246,17 +247,18 @@
             </label>
             <input
               formControlName="identificacion"
-              (input)="onIdentificacionInput($event)"
+              [attr.inputmode]="formEdicion.controls.tipoIdentificacion.value === 'PASAPORTE' ? 'text' : 'numeric'"
+              (input)="onIdentificacionInput($event, true)"
               class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
             />
-            @if (formEdicion.controls.identificacion.touched && formEdicion.controls.identificacion.invalid) {
+            @if ((formEdicion.controls.identificacion.dirty || formEdicion.controls.identificacion.touched) && formEdicion.controls.identificacion.invalid) {
               <p class="mt-1 text-xs text-red-600">
                 @if (formEdicion.controls.identificacion.errors?.['required']) {
                   La identificación es obligatoria
                 } @else if (formEdicion.controls.identificacion.errors?.['formatoRuc']) {
-                  El RUC debe tener 13 dígitos numéricos
+                  Llevas {{ formEdicion.controls.identificacion.value.length }} de 13 dígitos.
                 } @else if (formEdicion.controls.identificacion.errors?.['formatoCedula']) {
-                  La cédula debe tener 10 dígitos numéricos
+                  Llevas {{ formEdicion.controls.identificacion.value.length }} de 10 dígitos.
                 } @else if (formEdicion.controls.identificacion.errors?.['formatoPasaporte']) {
                   El pasaporte debe tener 5 a 20 caracteres alfanuméricos
                 } @else if (formEdicion.controls.identificacion.errors?.['formatoConsumidorFinal']) {
@@ -292,8 +294,8 @@
             </label>
             <input
               formControlName="telefono"
-              inputmode="numeric"
-              (input)="onTelefonoInput($event)"
+              type="tel" inputmode="tel" autocomplete="tel"
+              (input)="onTelefonoInput($event, true)"
               class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
             />
             @if (formEdicion.controls.telefono.touched && formEdicion.controls.telefono.invalid) {
@@ -386,3 +388,4 @@
     </div>
   </div>
 }
+<app-confirmar-contacto (aceptado)="confirmarEdicion(true)" />

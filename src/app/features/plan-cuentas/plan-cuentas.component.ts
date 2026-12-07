@@ -1,3 +1,4 @@
+import { EsqueletoComponent } from '../../shared/esqueleto.component';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { FormsModule, NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
@@ -32,7 +33,7 @@ function nivelDesdeCodigo(codigo: string): number {
 
 @Component({
   selector: 'app-plan-cuentas',
-  imports: [ReactiveFormsModule, FormsModule],
+  imports: [EsqueletoComponent, ReactiveFormsModule, FormsModule],
   templateUrl: './plan-cuentas.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })

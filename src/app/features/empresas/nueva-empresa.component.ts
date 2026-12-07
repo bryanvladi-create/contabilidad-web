@@ -1,8 +1,10 @@
+import { cambiosDeContacto, ConfirmarContactoComponent } from '../../shared/confirmar-contacto.component';
 import {
   ChangeDetectionStrategy,
   Component,
   inject,
   signal,
+  viewChild,
 } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import {
@@ -13,6 +15,8 @@ import {
   Validators,
 } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { CampoBuscableComponent } from '../../shared/campo-buscable.component';
+import { EsqueletoComponent } from '../../shared/esqueleto.component';
 import { AuthService } from '../../core/auth.service';
 import {
   AdminEmpresasService,
@@ -131,7 +135,7 @@ function requeridoSi(otro: string): ValidatorFn {
 
 @Component({
   selector: 'app-nueva-empresa',
-  imports: [ReactiveFormsModule, RouterLink],
+  imports: [ReactiveFormsModule, RouterLink, CampoBuscableComponent, EsqueletoComponent, ConfirmarContactoComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="max-w-4xl space-y-6">
@@ -152,9 +156,8 @@ function requeridoSi(otro: string): ValidatorFn {
       </div>
 
       @if (cargandoEmpresa()) {
-        <p class="rounded-xl border border-slate-200 bg-white p-5 text-sm text-slate-500 shadow-sm">
-          Cargando datos de la empresa…
-        </p>
+        <app-esqueleto texto="Cargando datos de la empresa…" />
+        <app-esqueleto class="block" />
       } @else {
         <form [formGroup]="form" (ngSubmit)="guardar()" class="space-y-6">
           <!-- ============ SECCIÓN 1 ============ -->
@@ -164,25 +167,26 @@ function requeridoSi(otro: string): ValidatorFn {
             </header>
             <div class="grid grid-cols-1 gap-4 p-4 sm:grid-cols-2 sm:p-5">
               <div>
-                <label class="mb-1 block text-xs font-medium text-slate-600">
+                <label for="ruc-empresa" class="mb-1 block text-xs font-medium text-slate-600">
                   RUC <span class="text-red-500">*</span>
                 </label>
                 <input
                   formControlName="ruc"
+                  id="ruc-empresa"
                   inputmode="numeric"
+                  aria-describedby="regla-ruc"
+                  [attr.aria-invalid]="!esEdicion && invalido('ruc') || null"
                   maxlength="13"
                   placeholder="13 dígitos (termina en 001)"
                   [class.bg-slate-100]="esEdicion"
                   [readonly]="esEdicion"
                   class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
                 />
-                @if (esEdicion) {
-                  <p class="mt-1 text-[11px] text-slate-400">
-                    El RUC es el identificador fiscal y no se puede modificar.
-                  </p>
-                }
-                @if (!esEdicion && invalido('ruc')) {
-                  <p class="mt-1 text-xs text-red-600">Debe tener 13 dígitos, terminar en 001 y ser un RUC válido.</p>
+                <p id="regla-ruc" class="mt-1 text-xs text-slate-600">
+                  {{ esEdicion ? 'El RUC queda fijo después de crear la empresa.' : '13 dígitos, terminados en 001.' }}
+                </p>
+                @if (!esEdicion && mensajeDocumento('ruc', 'RUC'); as mensaje) {
+                  <p class="mt-1 text-xs text-red-700" aria-live="polite">{{ mensaje }}</p>
                 }
               </div>
 
@@ -278,40 +282,32 @@ function requeridoSi(otro: string): ValidatorFn {
             </header>
             <div class="grid grid-cols-1 gap-4 p-4 sm:grid-cols-2 sm:p-5">
               <div>
-                <label class="mb-1 block text-xs font-medium text-slate-600">
+                <label for="provincia-empresa" class="mb-1 block text-xs font-medium text-slate-600">
                   Provincia <span class="text-red-500">*</span>
                 </label>
-                <select
-                  formControlName="provincia"
-                  class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                >
-                  <option value="">— Selecciona —</option>
-                  @for (p of provincias; track p) {
-                    <option [value]="p">{{ p }}</option>
-                  }
-                </select>
+                <app-campo-buscable campo="provincia-empresa" etiqueta="Provincia" [opciones]="provincias"
+                  [valor]="form.controls.provincia.value" [invalido]="invalido('provincia')"
+                  (seleccionado)="seleccionarProvincia($event)"
+                  (tocado)="form.controls.provincia.markAsTouched()" />
                 @if (invalido('provincia')) {
-                  <p class="mt-1 text-xs text-red-600">La provincia es obligatoria.</p>
+                  <p class="mt-1 text-xs text-red-700">Selecciona la provincia.</p>
                 }
               </div>
 
               <div>
-                <label class="mb-1 block text-xs font-medium text-slate-600">
+                <label for="ciudad-empresa" class="mb-1 block text-xs font-medium text-slate-600">
                   Ciudad / Cantón <span class="text-red-500">*</span>
                 </label>
-                <input
-                  formControlName="ciudad"
-                  list="lista-ciudades"
-                  placeholder="Empezá a escribir…"
-                  class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                />
-                <datalist id="lista-ciudades">
-                  @for (c of ciudadesDisponibles(); track c) {
-                    <option [value]="c"></option>
-                  }
-                </datalist>
+                <app-campo-buscable campo="ciudad-empresa" etiqueta="Ciudad o cantón" [opciones]="ciudadesDisponibles()"
+                  [valor]="form.controls.ciudad.value" [deshabilitado]="!form.controls.provincia.value"
+                  [invalido]="invalido('ciudad')" [libre]="true"
+                  (seleccionado)="form.controls.ciudad.setValue($event)"
+                  (tocado)="form.controls.ciudad.markAsTouched()" />
+                @if (form.controls.provincia.value) {
+                  <p class="mt-1 text-xs text-slate-600">Si falta tu ciudad o cantón, escribe el nombre y selecciona «Usar».</p>
+                }
                 @if (invalido('ciudad')) {
-                  <p class="mt-1 text-xs text-red-600">La ciudad es obligatoria.</p>
+                  <p class="mt-1 text-xs text-red-700">Selecciona o ingresa la ciudad.</p>
                 }
               </div>
 
@@ -333,6 +329,10 @@ function requeridoSi(otro: string): ValidatorFn {
                 <label class="mb-1 block text-xs font-medium text-slate-600">Teléfono</label>
                 <input
                   formControlName="telefono"
+                  type="tel"
+                  inputmode="tel"
+                  autocomplete="tel"
+                  maxlength="20"
                   placeholder="Ej. 0999999999"
                   class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
                 />
@@ -390,24 +390,23 @@ function requeridoSi(otro: string): ValidatorFn {
                   </div>
 
                   <div>
-                    <label class="mb-1 block text-xs font-medium text-slate-600">
+                    <label for="documento-representante" class="mb-1 block text-xs font-medium text-slate-600">
                       Nº de documento <span class="text-red-500">*</span>
                     </label>
-                    <input
-                      formControlName="representanteLegalNumero"
-                      class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                    />
-                    @if (form.controls.representanteLegalNumero.touched && form.controls.representanteLegalNumero.errors?.['cedulaInvalida']) {
-                      <p class="mt-1 text-xs text-red-600">La cédula no es válida (dígito verificador incorrecto).</p>
-                    }
-                    @if (form.controls.representanteLegalNumero.touched && form.controls.representanteLegalNumero.errors?.['rucInvalido']) {
-                      <p class="mt-1 text-xs text-red-600">El RUC no es válido (13 dígitos terminados en 001).</p>
-                    }
-                    @if (form.controls.representanteLegalNumero.touched && form.controls.representanteLegalNumero.errors?.['pasaporteInvalido']) {
-                      <p class="mt-1 text-xs text-red-600">El pasaporte debe ser alfanumérico (6-20 caracteres).</p>
-                    }
-                    @if (form.controls.representanteLegalNumero.touched && form.controls.representanteLegalNumero.errors?.['required']) {
-                      <p class="mt-1 text-xs text-red-600">El número es obligatorio.</p>
+                    <input id="documento-representante" formControlName="representanteLegalNumero"
+                      [attr.inputmode]="form.controls.representanteLegalTipoDoc.value === 'PASAPORTE' ? 'text' : 'numeric'"
+                      [attr.aria-invalid]="invalido('representanteLegalNumero') || null"
+                      aria-describedby="regla-representante" maxlength="20"
+                      class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+                    <p id="regla-representante" class="mt-1 text-xs text-slate-600">
+                      @switch (form.controls.representanteLegalTipoDoc.value) {
+                        @case ('PASAPORTE') { Entre 6 y 20 letras o números. }
+                        @case ('RUC') { 13 dígitos, terminados en 001. }
+                        @default { 10 dígitos, incluido el dígito verificador. }
+                      }
+                    </p>
+                    @if (mensajeDocumento('representanteLegalNumero', form.controls.representanteLegalTipoDoc.value); as mensaje) {
+                      <p class="mt-1 text-xs text-red-700" aria-live="polite">{{ mensaje }}</p>
                     }
                   </div>
 
@@ -443,20 +442,15 @@ function requeridoSi(otro: string): ValidatorFn {
                   </div>
 
                   <div>
-                    <label class="mb-1 block text-xs font-medium text-slate-600">
-                      Identificación (cédula) <span class="text-red-500">*</span>
+                    <label for="cedula-contador" class="mb-1 block text-xs font-medium text-slate-600">
+                      Identificación <span class="text-red-500">*</span>
                     </label>
-                    <input
-                      formControlName="contadorIdentificacion"
-                      maxlength="10"
-                      inputmode="numeric"
-                      class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                    />
-                    @if (form.controls.contadorIdentificacion.touched && form.controls.contadorIdentificacion.errors?.['cedulaInvalida']) {
-                      <p class="mt-1 text-xs text-red-600">La cédula no es válida (dígito verificador incorrecto).</p>
-                    }
-                    @if (form.controls.contadorIdentificacion.touched && form.controls.contadorIdentificacion.errors?.['required']) {
-                      <p class="mt-1 text-xs text-red-600">La identificación es obligatoria.</p>
+                    <input id="cedula-contador" formControlName="contadorIdentificacion" inputmode="numeric"
+                      aria-describedby="regla-contador" [attr.aria-invalid]="invalido('contadorIdentificacion') || null"
+                      maxlength="10" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+                    <p id="regla-contador" class="mt-1 text-xs text-slate-600">10 dígitos, incluido el dígito verificador.</p>
+                    @if (mensajeDocumento('contadorIdentificacion', 'CEDULA'); as mensaje) {
+                      <p class="mt-1 text-xs text-red-700" aria-live="polite">{{ mensaje }}</p>
                     }
                   </div>
 
@@ -608,11 +602,12 @@ function requeridoSi(otro: string): ValidatorFn {
               Cancelar
             </a>
             @if (errorForm()) {
-              <span class="text-sm text-red-600">{{ errorForm() }}</span>
+              <span role="alert" class="text-sm text-red-700">{{ errorForm() }}</span>
             }
           </div>
         </form>
       }
+      <app-confirmar-contacto (aceptado)="guardar(true)" />
     </div>
   `,
 })
@@ -630,6 +625,9 @@ export class NuevaEmpresaComponent {
   readonly cargandoEmpresa = signal(false);
   readonly guardando = signal(false);
   readonly errorForm = signal<string | null>(null);
+
+  private readonly confirmarContacto = viewChild.required(ConfirmarContactoComponent);
+  private contactoOriginal = { telefono: '', email: '' };
 
   readonly provincias = PROVINCIAS_ECUADOR.map((p) => p.nombre);
 
@@ -711,16 +709,6 @@ export class NuevaEmpresaComponent {
       this.form.controls.representanteLegalNumero.updateValueAndValidity();
     });
 
-    this.form.controls.provincia.valueChanges.subscribe((prov) => {
-      const ciudad = this.form.controls.ciudad.value;
-      if (ciudad && prov) {
-        const ciudadesValidas = this.ciudadesDeProvincia(prov);
-        if (!ciudadesValidas.includes(ciudad)) {
-          this.form.controls.ciudad.setValue('');
-        }
-      }
-    });
-
     this.form.controls.contribuyenteEspecial.valueChanges.subscribe(() => {
       this.form.controls.numeroResolucionContribuyenteEspecial.updateValueAndValidity();
     });
@@ -736,6 +724,12 @@ export class NuevaEmpresaComponent {
     }
   }
 
+  seleccionarProvincia(provincia: string): void {
+    if (provincia === this.form.controls.provincia.value) return;
+    this.form.controls.provincia.setValue(provincia);
+    this.form.controls.ciudad.reset();
+  }
+
   ciudadesDisponibles(): string[] {
     const prov = this.form.controls.provincia.value;
     return prov ? this.ciudadesDeProvincia(prov) : [];
@@ -747,7 +741,25 @@ export class NuevaEmpresaComponent {
 
   invalido(campo: keyof typeof this.form.controls): boolean {
     const c = this.form.controls[campo];
-    return c.touched && c.invalid;
+    return (c.touched || c.dirty) && c.invalid;
+  }
+
+  mensajeDocumento(campo: 'ruc' | 'representanteLegalNumero' | 'contadorIdentificacion', tipo: string): string {
+    if (!this.invalido(campo)) return '';
+    const valor = this.form.controls[campo].value.trim();
+    if (!valor) return 'Ingresa el número de documento.';
+    if (tipo === 'PASAPORTE') {
+      if (!/^[a-z0-9]+$/i.test(valor)) return 'Usa solo letras y números.';
+      return valor.length < 6 ? `Faltan ${6 - valor.length} caracteres para el mínimo de 6.` : 'Usa hasta 20 caracteres.';
+    }
+    if (!/^\d+$/.test(valor)) return 'Usa solo dígitos.';
+    const longitud = tipo === 'RUC' ? 13 : 10;
+    const faltan = longitud - valor.length;
+    if (faltan === 1) return `Falta 1 dígito. Llevas ${valor.length} de ${longitud}.`;
+    if (faltan > 1) return `Faltan ${faltan} dígitos. Llevas ${valor.length} de ${longitud}.`;
+    if (faltan < 0) return `Usa exactamente ${longitud} dígitos.`;
+    if (tipo === 'RUC' && !valor.endsWith('001')) return 'Los últimos tres dígitos deben ser 001.';
+    return tipo === 'RUC' ? 'Revisa el número de RUC.' : 'Revisa el número de cédula y su dígito verificador.';
   }
 
   // ---------------------------------------------------------------------------
@@ -760,6 +772,7 @@ export class NuevaEmpresaComponent {
 
     this.adminApi.obtenerPorId(id).subscribe({
       next: (e) => {
+        this.contactoOriginal = { telefono: e.telefono?.trim() ?? '', email: e.emailContacto?.trim() ?? '' };
         this.form.patchValue({
           ruc: e.ruc,
           tipoCompania: (e.tipoCompania ?? '') as TipoCompania | '',
@@ -811,7 +824,8 @@ export class NuevaEmpresaComponent {
   // Guardar (crear o actualizar según modo)
   // ---------------------------------------------------------------------------
 
-  guardar(): void {
+  guardar(contactoConfirmado = false): void {
+    if (this.guardando()) return;
     this.errorForm.set(null);
 
     if (!this.auth.esSuperadmin()) {
@@ -821,13 +835,22 @@ export class NuevaEmpresaComponent {
 
     if (this.form.invalid) {
       this.form.markAllAsTouched();
-      this.errorForm.set('Revisá los campos marcados en rojo.');
+      const faltantes = Object.values(this.form.controls).filter((control) => control.invalid).length;
+      this.errorForm.set(faltantes === 1 ? 'Revisa el campo indicado para continuar.' : `Revisa los ${faltantes} campos indicados para continuar.`);
       return;
     }
 
     const v = this.form.getRawValue();
+    if (this.esEdicion && !contactoConfirmado) {
+      const cambios = cambiosDeContacto(this.contactoOriginal, { telefono: v.telefono, email: v.emailContacto });
+      if (cambios.length) {
+        this.confirmarContacto().mostrar(cambios);
+        return;
+      }
+    }
     this.guardando.set(true);
 
+    const textoOpcional = (valor: string) => valor.trim() || (this.esEdicion ? '' : undefined);
     const payload: EmpresaPayload = {
       // ruc solo viaja en creación; en edición el backend lo ignora.
       ...(this.esEdicion ? {} : { ruc: v.ruc.trim() }),
@@ -842,19 +865,19 @@ export class NuevaEmpresaComponent {
       contadorNombre: v.contadorNombre.trim(),
       contadorIdentificacion: v.contadorIdentificacion.trim(),
       contadorRegistroProfesional: v.contadorRegistroProfesional.trim(),
-      nombreComercial: v.nombreComercial.trim() || undefined,
-      propietario: v.propietario.trim() || undefined,
-      telefono: v.telefono.trim() || undefined,
-      emailContacto: v.emailContacto.trim() || undefined,
+      nombreComercial: textoOpcional(v.nombreComercial),
+      propietario: textoOpcional(v.propietario),
+      telefono: textoOpcional(v.telefono),
+      emailContacto: textoOpcional(v.emailContacto),
       regimenTributario: (v.regimenTributario || undefined) as RegimenTributario | undefined,
       obligadoContabilidad: v.obligadoContabilidad,
-      sectorEconomico: v.sectorEconomico.trim() || undefined,
-      grupoEconomico: v.grupoEconomico.trim() || undefined,
+      sectorEconomico: textoOpcional(v.sectorEconomico),
+      grupoEconomico: textoOpcional(v.grupoEconomico),
       contribuyenteEspecial: v.contribuyenteEspecial,
       numeroResolucionContribuyenteEspecial:
-        v.numeroResolucionContribuyenteEspecial.trim() || undefined,
+        textoOpcional(v.numeroResolucionContribuyenteEspecial),
       agenteRetencion: v.agenteRetencion,
-      numeroResolucionAgenteRetencion: v.numeroResolucionAgenteRetencion.trim() || undefined,
+      numeroResolucionAgenteRetencion: textoOpcional(v.numeroResolucionAgenteRetencion),
       representanteLegalTipoDoc: (v.representanteLegalTipoDoc || undefined) as
         | TipoDocumento
         | undefined,
@@ -862,10 +885,10 @@ export class NuevaEmpresaComponent {
         | Nacionalidad
         | undefined,
       tipoDeclaracionIva: v.tipoDeclaracionIva as 'MENSUAL' | 'SEMESTRAL',
-      fechaInicioActividades: v.fechaInicioActividades || null,
+      fechaInicioActividades: v.fechaInicioActividades || (this.esEdicion ? null : undefined),
       granContribuyente: v.granContribuyente,
       numeroResolucionGranContribuyente:
-        v.numeroResolucionGranContribuyente.trim() || undefined,
+        textoOpcional(v.numeroResolucionGranContribuyente),
     };
 
     const peticion$ = this.esEdicion && this.empresaId

@@ -1,3 +1,6 @@
+import { cambiosDeContacto, ConfirmarContactoComponent } from '../../shared/confirmar-contacto.component';
+import { viewChild } from '@angular/core';
+import { EsqueletoComponent } from '../../shared/esqueleto.component';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -56,7 +59,7 @@ function identificacionSegunTipo(
 
 @Component({
   selector: 'app-proveedores',
-  imports: [ReactiveFormsModule, FormsModule],
+  imports: [ConfirmarContactoComponent, EsqueletoComponent, ReactiveFormsModule, FormsModule],
   templateUrl: './proveedores.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -74,6 +77,8 @@ export class ProveedoresComponent {
   readonly guardando = signal(false);
   readonly errorForm = signal<string | null>(null);
   readonly exito = signal<string | null>(null);
+
+  private readonly dialogoContacto = viewChild.required(ConfirmarContactoComponent);
 
   readonly modalEditar = signal<Proveedor | null>(null);
   readonly guardandoEdicion = signal(false);
@@ -222,9 +227,10 @@ export class ProveedoresComponent {
   // ---------------------------------------------------------------------------
 
   /** Identificación: solo dígitos (RUC/CEDULA) o alfanumérico (PASAPORTE). */
-  onIdentificacionInput(event: Event): void {
+  onIdentificacionInput(event: Event, editar = false): void {
+    const form = editar ? this.formEdicion : this.form;
     const input = event.target as HTMLInputElement;
-    const tipo = this.form.controls.tipoIdentificacion.value;
+    const tipo = form.controls.tipoIdentificacion.value;
     let valor = input.value;
 
     if (tipo === 'RUC' || tipo === 'CEDULA') {
@@ -235,12 +241,13 @@ export class ProveedoresComponent {
 
     if (valor !== input.value) {
       input.value = valor;
-      this.form.controls.identificacion.setValue(valor);
+      form.controls.identificacion.setValue(valor);
     }
   }
 
   /** Teléfono: solo dígitos, con + opcional al inicio. Sin espacios ni símbolos. */
-  onTelefonoInput(event: Event): void {
+  onTelefonoInput(event: Event, editar = false): void {
+    const form = editar ? this.formEdicion : this.form;
     const input = event.target as HTMLInputElement;
     let valor = input.value;
 
@@ -251,7 +258,7 @@ export class ProveedoresComponent {
 
     if (valor !== input.value) {
       input.value = valor;
-      this.form.controls.telefono.setValue(valor);
+      form.controls.telefono.setValue(valor);
     }
   }
 
@@ -320,7 +327,8 @@ export class ProveedoresComponent {
     this.errorEdicion.set(null);
   }
 
-  confirmarEdicion(): void {
+  confirmarEdicion(contactoConfirmado = false): void {
+    if (this.guardandoEdicion()) return;
     const proveedor = this.modalEditar();
     if (!proveedor) return;
 
@@ -331,6 +339,13 @@ export class ProveedoresComponent {
     }
 
     const v = this.formEdicion.getRawValue();
+    if (!contactoConfirmado) {
+      const cambios = cambiosDeContacto(proveedor, v);
+      if (cambios.length) {
+        this.dialogoContacto().mostrar(cambios);
+        return;
+      }
+    }
     this.guardandoEdicion.set(true);
     this.errorEdicion.set(null);
 

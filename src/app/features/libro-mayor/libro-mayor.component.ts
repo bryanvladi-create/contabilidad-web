@@ -1,14 +1,18 @@
+import { RangoRapidoComponent, esFechaIso } from '../../shared/rango-rapido.component';
+import { ActivatedRoute, RouterLink } from '@angular/router';
+import { EsqueletoComponent } from '../../shared/esqueleto.component';
 
 import { CommonModule, DecimalPipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import {
   ChangeDetectionStrategy,
-  ChangeDetectorRef,
   Component,
+  DestroyRef,
   computed,
   inject,
   signal,
 } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { PlanCuenta, PlanCuentasService } from '../plan-cuentas/plan-cuentas.service';
 import { ReportesService } from '../reportes/reportes.service';
@@ -34,7 +38,7 @@ function primerDiaAnioISO(): string {
 @Component({
   selector: 'app-libro-mayor',
   standalone: true,
-  imports: [CommonModule, FormsModule, DecimalPipe],
+  imports: [RangoRapidoComponent, RouterLink, EsqueletoComponent, CommonModule, FormsModule, DecimalPipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="space-y-4">
@@ -67,6 +71,9 @@ function primerDiaAnioISO(): string {
            Filtros
            ============================================================ -->
       <div class="grid grid-cols-1 gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:grid-cols-2 md:grid-cols-4">
+        <h2 class="text-sm font-semibold text-slate-800 sm:col-span-2 md:col-span-4">Filtros de consulta</h2>
+        <app-rango-rapido class="sm:col-span-2 md:col-span-4"
+          (seleccionado)="desde = $event.desde; hasta = $event.hasta" />
         <label class="text-sm sm:col-span-2 md:col-span-2">
           <span class="block text-slate-600">Cuenta <span class="text-red-500">*</span></span>
           <select [(ngModel)]="cuentaId"
@@ -116,7 +123,9 @@ function primerDiaAnioISO(): string {
         </div>
       }
 
-      @if (reporte(); as r) {
+      @if (cargando()) {
+        <app-esqueleto texto="Consultando el informe…" />
+      } @else if (reporte(); as r) {
         <!-- ============================================================
              Encabezado del reporte
              ============================================================ -->
@@ -126,11 +135,14 @@ function primerDiaAnioISO(): string {
             <span class="ml-2 text-xs text-slate-500">Naturaleza: {{ r.cuenta.naturaleza }}</span>
           </p>
           <p class="text-xs text-slate-500">
-            Del {{ formatearFecha(r.desde) }} al {{ formatearFecha(r.hasta) }}
-            @if (r.centroCosto) {
-              · Centro de costo: <strong>{{ r.centroCosto }}</strong>
-            }
+            <strong class="text-slate-700">Filtros aplicados:</strong> Del {{ formatearFecha(r.desde) }} al {{ formatearFecha(r.hasta) }}
+            · Centro de costo: <strong>{{ r.centroCosto || 'Todos' }}</strong>
           </p>
+          @if (filtrosPendientes()) {
+            <p role="status" class="mt-2 text-xs text-amber-800">
+              Hay cambios en los filtros. Pulsa Consultar para actualizar el informe y sus exportaciones.
+            </p>
+          }
         </div>
 
         <!-- ============================================================
@@ -160,7 +172,8 @@ function primerDiaAnioISO(): string {
               @for (m of r.movimientos; track $index) {
                 <tr class="border-t border-slate-100 hover:bg-slate-50">
                   <td class="px-3 py-2 text-slate-700">{{ formatearFecha(m.fecha) }}</td>
-                  <td class="px-3 py-2 font-mono text-slate-600">{{ m.numero }}</td>
+                  <td class="px-3 py-2 font-mono text-slate-600"><a routerLink="/libro-diario" [queryParams]="enlaceAsiento(r, m.fecha, m.numero)"
+                    class="font-mono text-sky-800 underline" [attr.aria-label]="'Abrir asiento ' + m.numero">#{{ m.numero }}</a></td>
                   <td class="px-3 py-2 text-slate-700">{{ m.glosa }}</td>
                   <td class="px-3 py-2 text-right font-mono text-slate-700">
                     {{ m.debe > 0 ? (m.debe | number: '1.2-2') : '—' }}
@@ -216,7 +229,8 @@ function primerDiaAnioISO(): string {
               <div class="flex items-start justify-between gap-2">
                 <div class="min-w-0 flex-1">
                   <p class="text-xs text-slate-500">
-                    {{ formatearFecha(m.fecha) }} · <span class="font-mono">#{{ m.numero }}</span>
+                    {{ formatearFecha(m.fecha) }} · <a routerLink="/libro-diario" [queryParams]="enlaceAsiento(r, m.fecha, m.numero)"
+                    class="font-mono text-sky-800 underline" [attr.aria-label]="'Abrir asiento ' + m.numero">#{{ m.numero }}</a>
                   </p>
                   <p class="mt-0.5 text-sm text-slate-800">{{ m.glosa }}</p>
                 </div>
@@ -287,7 +301,7 @@ export class LibroMayorComponent {
   private readonly api = inject(LibroMayorService);
   private readonly planCuentasApi = inject(PlanCuentasService);
   private readonly reportesApi = inject(ReportesService);
-  private readonly cdr = inject(ChangeDetectorRef);
+  private readonly destroyRef = inject(DestroyRef);
 
   readonly cuentas = signal<PlanCuenta[]>([]);
   readonly centrosCosto = signal<string[]>([]);
@@ -307,30 +321,60 @@ export class LibroMayorComponent {
     this.cuentas().filter((c) => c.aceptaMovimiento !== false && c.activo),
   );
 
+  private readonly route = inject(ActivatedRoute, { optional: true });
+
   constructor() {
+    const params = this.route?.snapshot.queryParamMap;
+    const cuenta = params?.get('cuenta') ?? null;
+    const desde = params?.get('desde') ?? null;
+    const hasta = params?.get('hasta') ?? null;
+    if (cuenta && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(cuenta)
+        && esFechaIso(desde) && esFechaIso(hasta) && desde <= hasta) {
+      this.cuentaId = cuenta;
+      this.desde = desde;
+      this.hasta = hasta;
+      this.centroCosto = params?.get('centroCosto') ?? '';
+      this.consultar();
+    }
     this.cargarCuentas();
     this.cargarCentrosCosto();
   }
 
   private cargarCuentas(): void {
-    this.planCuentasApi.listar().subscribe({
+    this.planCuentasApi.listar().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (cs) => this.cuentas.set(cs),
       error: () => this.cuentas.set([]),
     });
   }
 
   private cargarCentrosCosto(): void {
-    // El endpoint devuelve string[] directo desde /reportes/centros-costo
-    (this.reportesApi as any).centrosCosto?.().subscribe?.({
+    this.reportesApi.centrosCosto().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (cs: string[]) => this.centrosCosto.set(cs),
       error: () => this.centrosCosto.set([]),
     });
   }
 
+  enlaceAsiento(r: LibroMayor, fecha: string, numero: number) {
+    return {
+      cuenta: r.cuenta.id, desde: r.desde, hasta: r.hasta, centroCosto: r.centroCosto,
+      fechaAsiento: fecha.slice(0, 10), numero,
+    };
+  }
+
+  filtrosPendientes(): boolean {
+    const r = this.reporte();
+    return !!r && (r.desde !== this.desde ||
+      r.hasta !== this.hasta ||
+      (r.centroCosto || '') !== this.centroCosto ||
+      r.cuenta.id !== this.cuentaId);
+  }
+
   consultar(): void {
     if (!this.cuentaId || !this.desde || !this.hasta) return;
+    if (this.cargando()) return;
     this.cargando.set(true);
     this.error.set(null);
+    this.reporte.set(null);
 
     const filtros: FiltrosLibroMayor = {
       cuentaId: this.cuentaId,
@@ -339,40 +383,40 @@ export class LibroMayorComponent {
       centroCosto: this.centroCosto || null,
     };
 
-    this.api.consultar(filtros).subscribe({
+    this.api.consultar(filtros).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (r) => {
         this.reporte.set(r);
         this.cargando.set(false);
-        this.cdr.markForCheck();
       },
       error: (err: HttpErrorResponse) => {
         this.error.set(this.mensaje(err, 'No se pudo generar el Libro Mayor'));
         this.reporte.set(null);
         this.cargando.set(false);
-        this.cdr.markForCheck();
       },
     });
   }
 
   exportar(formato: 'pdf' | 'xlsx'): void {
-    if (!this.cuentaId || !this.desde || !this.hasta) return;
+    const reporte = this.reporte();
+    if (!reporte || this.exportando()) return;
     this.exportando.set(formato);
+    this.error.set(null);
 
     const filtros: FiltrosLibroMayor = {
-      cuentaId: this.cuentaId,
-      desde: this.desde,
-      hasta: this.hasta,
-      centroCosto: this.centroCosto || null,
+      cuentaId: reporte.cuenta.id,
+      desde: reporte.desde.slice(0, 10),
+      hasta: reporte.hasta.slice(0, 10),
+      centroCosto: reporte.centroCosto,
     };
 
     const obs$ = formato === 'pdf'
       ? this.api.exportarPdf(filtros)
       : this.api.exportarExcel(filtros);
 
-    obs$.subscribe({
+    obs$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (blob) => {
         const ext = formato === 'pdf' ? 'pdf' : 'xlsx';
-        this.api.descargar(blob, `libro-mayor-${this.desde}_${this.hasta}.${ext}`);
+        this.api.descargar(blob, `libro-mayor-${filtros.desde}_${filtros.hasta}.${ext}`);
         this.exportando.set(null);
       },
       error: (err: HttpErrorResponse) => {
