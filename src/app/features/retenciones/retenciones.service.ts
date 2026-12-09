@@ -36,6 +36,12 @@ export interface Retencion extends SolicitudRetencion {
   asiento: { id: string; fecha: string; numero: string; glosa: string; estado: string } | null;
 }
 
+export interface CuentasAsientoRetencion {
+  cuentaContrapartidaId: string;
+  cuentaRentaId?: string;
+  cuentaIvaId?: string;
+}
+
 @Injectable({ providedIn: 'root' })
 export class RetencionesService {
   private readonly http = inject(HttpClient);
@@ -49,6 +55,10 @@ export class RetencionesService {
 
   crear(datos: SolicitudRetencion) {
     return this.http.post<Retencion>(this.recurso, datos);
+  }
+
+  generarAsiento(id: string, cuentas: CuentasAsientoRetencion) {
+    return this.http.post<Retencion>(this.recurso + '/' + id + '/asiento', cuentas);
   }
 
   vincular(id: string, numeroAsiento: string | null) {

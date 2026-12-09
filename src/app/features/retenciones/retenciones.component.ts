@@ -7,7 +7,12 @@ import { AuthService } from '../../core/auth.service';
 import { puedeAccederPorRol } from '../../core/rol.guard';
 import { RelojService } from '../../core/reloj.service';
 import { leerRetencionXml, MAX_XML_RETENCION } from './retencion-xml';
-import { LineaRetencion, Retencion, RetencionesService, SolicitudRetencion } from './retenciones.service';
+import { PlanCuenta, PlanCuentasService } from '../plan-cuentas/plan-cuentas.service';
+import { CuentasAsientoRetencion, LineaRetencion, Retencion, RetencionesService, SolicitudRetencion } from './retenciones.service';
+
+function monto(centavos: bigint): string {
+  return (centavos / 100n).toString() + '.' + (centavos % 100n).toString().padStart(2, '0');
+}
 
 function mesActual(): string {
   const hoy = new Date();
@@ -45,6 +50,7 @@ export class RetencionesComponent {
   private readonly auth = inject(AuthService);
   private readonly reloj = inject(RelojService);
   private readonly api = inject(RetencionesService);
+  private readonly planCuentas = inject(PlanCuentasService);
   private readonly destruccion = inject(DestroyRef);
   private consulta = 0;
   private lectura = 0;
@@ -66,6 +72,24 @@ export class RetencionesComponent {
   readonly abierto = signal<Retencion | null>(null);
   readonly borrador = signal<SolicitudRetencion | null>(null);
   readonly vinculando = signal(false);
+  readonly cuentas = signal<PlanCuenta[] | null>(null);
+  readonly cargandoCuentas = signal(false);
+  readonly generando = signal(false);
+  readonly prepararAsiento = signal(false);
+  readonly importes = computed(() => {
+    let renta = 0n;
+    let iva = 0n;
+    for (const linea of this.abierto()?.lineas ?? []) {
+      const [entero, decimales = ''] = linea.valor.split('.');
+      const centavos = BigInt(entero) * 100n + BigInt(decimales.padEnd(2, '0'));
+      if (linea.impuesto === '1') renta += centavos;
+      else iva += centavos;
+    }
+    return { renta: monto(renta), iva: monto(iva), total: monto(renta + iva) };
+  });
+  cuentaRenta = '';
+  cuentaIva = '';
+  cuentaContrapartida = '';
   numeroAsiento = '';
 
   constructor() {
@@ -84,6 +108,10 @@ export class RetencionesComponent {
         this.guardando.set(false);
         this.leyendo.set(false);
         this.vinculando.set(false);
+        this.cuentas.set(null);
+        this.cargandoCuentas.set(false);
+        this.generando.set(false);
+        this.prepararAsiento.set(false);
         this.pagina.set(1);
       }
       if (!empresa) return;
@@ -192,13 +220,71 @@ export class RetencionesComponent {
   }
 
   abrir(r: Retencion): void {
+    this.prepararAsiento.set(false);
+    this.cuentaRenta = '';
+    this.cuentaIva = '';
+    this.cuentaContrapartida = '';
     this.numeroAsiento = r.asiento?.numero ?? '';
     this.abierto.set(r);
   }
 
+  mostrarAsiento(): void {
+    if (!this.puedeEscribir() || this.abierto()?.asiento || this.vinculando() || this.generando()) return;
+    this.error.set(null);
+    this.aviso.set(null);
+    this.prepararAsiento.set(true);
+    if (this.cuentas() || this.cargandoCuentas()) return;
+    const empresa = this.auth.usuario()?.empresaId;
+    this.cargandoCuentas.set(true);
+    this.planCuentas.listar().pipe(takeUntilDestroyed(this.destruccion)).subscribe({
+      next: cuentas => {
+        if (this.auth.usuario()?.empresaId !== empresa) return;
+        this.cuentas.set(cuentas.filter(cuenta => cuenta.activo && cuenta.aceptaMovimiento));
+        this.cargandoCuentas.set(false);
+      },
+      error: err => {
+        if (this.auth.usuario()?.empresaId !== empresa) return;
+        this.cargandoCuentas.set(false);
+        this.prepararAsiento.set(false);
+        this.error.set(mensaje(err));
+      },
+    });
+  }
+
+  generarAsiento(): void {
+    const r = this.abierto();
+    if (!r || r.asiento || !this.puedeEscribir() || this.generando() || this.vinculando()) return;
+    const importes = this.importes();
+    const cuentas: CuentasAsientoRetencion = { cuentaContrapartidaId: this.cuentaContrapartida };
+    if (importes.renta !== '0.00') cuentas.cuentaRentaId = this.cuentaRenta;
+    if (importes.iva !== '0.00') cuentas.cuentaIvaId = this.cuentaIva;
+    if (Object.values(cuentas).some(id => !id)) {
+      this.error.set('Selecciona una cuenta para cada línea del asiento.');
+      return;
+    }
+    this.error.set(null);
+    this.aviso.set(null);
+    this.generando.set(true);
+    const empresa = this.auth.usuario()?.empresaId;
+    this.api.generarAsiento(r.id, cuentas).pipe(takeUntilDestroyed(this.destruccion)).subscribe({
+      next: actualizado => {
+        if (this.auth.usuario()?.empresaId !== empresa) return;
+        this.generando.set(false);
+        this.aviso.set('Asiento #' + actualizado.asiento?.numero + ' creado y vinculado.');
+        this.filas.update(filas => filas.map(fila => fila.id === actualizado.id ? actualizado : fila));
+        if (this.abierto()?.id === actualizado.id) this.abrir(actualizado);
+      },
+      error: err => {
+        if (this.auth.usuario()?.empresaId !== empresa) return;
+        this.generando.set(false);
+        this.error.set(mensaje(err));
+      },
+    });
+  }
+
   vincular(numero: string | null): void {
     const r = this.abierto();
-    if (!r || this.vinculando() || !this.puedeEscribir()) return;
+    if (!r || this.vinculando() || this.generando() || !this.puedeEscribir()) return;
     if (numero !== null && !/^[1-9]\d{0,17}$/.test(numero)) {
       this.error.set('Escribe un número de asiento válido.');
       return;
