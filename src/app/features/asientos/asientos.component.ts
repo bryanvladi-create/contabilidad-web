@@ -11,6 +11,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  DestroyRef,
   inject,
   signal,
 } from '@angular/core';
@@ -29,6 +30,7 @@ import { AuthService } from '../../core/auth.service';
 import { puedeEditar } from '../../core/permisos.util';
 import { RelojService } from '../../core/reloj.service';
 import { PlanCuenta, PlanCuentasService } from '../plan-cuentas/plan-cuentas.service';
+import { ReportesService } from '../reportes/reportes.service';
 import { ClientesService } from '../clientes/clientes.service';
 import { ProveedoresService } from '../proveedores/proveedores.service';
 import {
@@ -59,6 +61,17 @@ const TOLERANCIA_CENTAVOS = 0;
 const MAX_NOTA_CHARS = 2000;
 
 type FiltroRevisado = 'todos' | 'no-revisados' | 'revisados';
+
+interface SaldoAjuste {
+  id: string;
+  codigo: string;
+  nombre: string;
+  saldo: number;
+  debe: number;
+  haber: number;
+  ajustado: number;
+  puedeSaldar: boolean;
+}
 
 function hoyISO(): string {
   const d = new Date();
@@ -113,6 +126,8 @@ type ModalAcciones =
 })
 export class AsientosComponent implements AfterViewInit, AfterViewChecked {
   private readonly api = inject(AsientosService);
+  private readonly reportesApi = inject(ReportesService);
+  private readonly destroyRef = inject(DestroyRef);
   private readonly planCuentasApi = inject(PlanCuentasService);
   private readonly clientesApi = inject(ClientesService);
   private readonly proveedoresApi = inject(ProveedoresService);
@@ -218,6 +233,28 @@ export class AsientosComponent implements AfterViewInit, AfterViewChecked {
 
   readonly claseAsiento = signal<'MANUAL' | 'APERTURA' | 'AJUSTE'>('MANUAL');
   readonly guiaEspecial = signal<GuiaEspecial>('');
+  readonly saldosAjuste = signal<{ clave: string; filas: SaldoAjuste[] } | null>(null);
+  readonly consultandoAjuste = signal(false);
+  readonly errorAjuste = signal<string | null>(null);
+  private solicitudAjuste = 0;
+  private readonly datosAjuste = computed(() => {
+    const { fecha, lineas } = this.valores();
+    const cuentas = new Map<string, { debe: number; haber: number; lineas: number }>();
+    for (const linea of lineas) {
+      if (!linea.cuentaId) continue;
+      const saldo = cuentas.get(linea.cuentaId) ?? { debe: 0, haber: 0, lineas: 0 };
+      cuentas.set(linea.cuentaId, { debe: saldo.debe + linea.debeCentavos, haber: saldo.haber + linea.haberCentavos, lineas: saldo.lineas + 1 });
+    }
+    return { fecha, cuentas, clave: JSON.stringify([fecha, [...cuentas]]) };
+  });
+  readonly vistaAjuste = computed(() => {
+    const datos = this.saldosAjuste();
+    return datos?.clave === this.datosAjuste().clave ? datos.filas : null;
+  });
+  readonly puedeConsultarAjuste = computed(() => {
+    const { fecha, cuentas } = this.datosAjuste();
+    return esFechaIso(fecha) && cuentas.size > 0 && cuentas.size <= 100 && !this.consultandoAjuste();
+  });
   private readonly cuentasParaCrear = computed(() =>
     this.claseAsiento() === 'APERTURA'
       ? this.cuentasMovimiento().filter(c => ['ACTIVO', 'PASIVO', 'PATRIMONIO'].includes(c.tipo))
@@ -372,6 +409,14 @@ export class AsientosComponent implements AfterViewInit, AfterViewChecked {
   constructor() {
     this.aplicarPrefillBanco();
     const params = this.ruta?.snapshot.queryParamMap;
+    if (!this.prefillBanco() && params?.get('prepararAjuste') === '1') {
+      const cuentaAjuste = params.get('ajusteCuenta') ?? '';
+      const fechaAjuste = params.get('ajusteFecha');
+      this.claseAsiento.set('AJUSTE');
+      if (esFechaIso(fechaAjuste)) this.form.controls.fecha.setValue(fechaAjuste);
+      if (/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(cuentaAjuste)) this.lineas.at(0).controls.cuentaId.setValue(cuentaAjuste);
+      this.valores.set(this.snapshot());
+    }
     const numero = params?.get('numero');
     const fecha = params?.get('fechaAsiento') ?? null;
     const cuenta = params?.get('cuenta');
@@ -391,6 +436,8 @@ export class AsientosComponent implements AfterViewInit, AfterViewChecked {
       .subscribe(() => this.valores.set(this.snapshot()));
 
     this.auth.empresaCambiando$.pipe(takeUntilDestroyed()).subscribe(() => {
+      this.limpiarVistaAjuste();
+      if (this.claseAsiento() === 'AJUSTE') this.resetFormulario();
       this.visitaMayor.set(null);
       this.fechaDesde.set(null);
       this.fechaHasta.set(null);
@@ -679,10 +726,55 @@ export class AsientosComponent implements AfterViewInit, AfterViewChecked {
 
   cambiarClaseAsiento(clase: 'MANUAL' | 'APERTURA' | 'AJUSTE'): void {
     this.claseAsiento.set(clase);
+    this.guiaEspecial.set('');
+    this.limpiarVistaAjuste();
     if (clase === 'APERTURA') {
-      this.guiaEspecial.set('');
       this.form.controls.tipoOperacion.setValue('');
     }
+  }
+
+  consultarVistaAjuste(): void {
+    if (!this.puedeConsultarAjuste()) return;
+    const { cuentas, fecha, clave } = this.datosAjuste();
+    const solicitud = ++this.solicitudAjuste;
+    this.consultandoAjuste.set(true);
+    this.saldosAjuste.set(null);
+    this.errorAjuste.set(null);
+    this.reportesApi.saldosParaAjuste(fecha, [...cuentas.keys()]).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: saldos => {
+        if (solicitud !== this.solicitudAjuste) return;
+        this.consultandoAjuste.set(false);
+        if (saldos.length !== cuentas.size) {
+          this.errorAjuste.set('Revisa las cuentas seleccionadas. Algunas ya no están disponibles para esta empresa.');
+          return;
+        }
+        this.saldosAjuste.set({ clave, filas: saldos.map(s => {
+          const { debe, haber, lineas } = cuentas.get(s.id)!;
+          const ajustado = (aCentavos(s.saldo) + debe - haber) / 100;
+          return { ...s, debe: debe / 100, haber: haber / 100, ajustado, puedeSaldar: lineas === 1 && s.saldo !== 0 && ajustado !== 0 };
+        }) });
+      },
+      error: err => {
+        if (solicitud !== this.solicitudAjuste) return;
+        this.consultandoAjuste.set(false);
+        this.errorAjuste.set(this.mensajeDeError(err, 'No se pudieron consultar los saldos'));
+      },
+    });
+  }
+
+  prepararImporteParaSaldar(fila: SaldoAjuste): void {
+    if (!fila.puedeSaldar || !this.vistaAjuste()?.includes(fila)) return;
+    const linea = this.lineas.controls.find(l => l.controls.cuentaId.value === fila.id);
+    if (!linea) return;
+    linea.patchValue({ debe: Math.max(0, -fila.saldo), haber: Math.max(0, fila.saldo) });
+    this.recalcular();
+  }
+
+  private limpiarVistaAjuste(): void {
+    this.solicitudAjuste++;
+    this.saldosAjuste.set(null);
+    this.errorAjuste.set(null);
+    this.consultandoAjuste.set(false);
   }
 
   descartarPrefillBanco(): void {
@@ -691,6 +783,7 @@ export class AsientosComponent implements AfterViewInit, AfterViewChecked {
   }
 
   private resetFormulario(): void {
+    this.limpiarVistaAjuste();
     this.prefillBanco.set(null);
     this.guiaEspecial.set('');
     this.claseAsiento.set('MANUAL');

@@ -143,8 +143,45 @@ function primerDiaAnioISO(): string {
               Hay cambios en los filtros. Pulsa Consultar para actualizar el informe y sus exportaciones.
             </p>
           }
+          <button type="button" class="mt-3 rounded-lg border border-slate-300 px-3 py-2 text-sm"
+            [attr.aria-pressed]="vistaCuentaT()" (click)="vistaCuentaT.set(!vistaCuentaT())">
+            {{ vistaCuentaT() ? 'Volver a movimientos' : 'Ver cuenta T' }}
+          </button>
         </div>
 
+        @if (vistaCuentaT()) {
+          <section class="rounded-xl border border-slate-200 bg-white p-4" aria-labelledby="titulo-cuenta-t">
+            <h2 id="titulo-cuenta-t" class="border-b-2 border-slate-400 pb-2 text-center font-semibold">Cuenta T · {{ r.cuenta.codigo }} {{ r.cuenta.nombre }}</h2>
+            <p class="my-3 text-sm text-slate-700">{{ etiquetaSaldoAnterior(r.desde) }}
+              <strong>{{ importeEnCuentaT(r.saldoInicial, r.cuenta.naturaleza) }}</strong>
+            </p>
+            <div class="grid grid-cols-2 divide-x divide-slate-300 border-y border-slate-200">
+              @for (lado of ladosCuentaT; track lado.campo) {
+                <div class="min-w-0 px-2 py-3 sm:px-4">
+                  <h3 class="text-center font-semibold">{{ lado.etiqueta }}</h3>
+                  <ul class="mt-2 space-y-2 text-sm">
+                    @for (m of movimientosCuentaT()[lado.campo]; track $index) {
+                      <li class="flex flex-wrap justify-between gap-x-2 border-b border-slate-100 pb-1">
+                        <span class="min-w-0 break-words text-slate-600">{{ formatearFecha(m.fecha) }} ·
+                          <a class="underline" routerLink="/libro-diario" [queryParams]="enlaceAsiento(r, m.fecha, m.numero)">#{{ m.numero }}</a>
+                          <span class="block">{{ m.glosa }}</span>
+                        </span>
+                        <span class="font-mono tabular-nums">{{ m[lado.campo] | number:'1.2-2' }}</span>
+                      </li>
+                    } @empty {
+                      <li class="text-center text-slate-500">Sin movimientos</li>
+                    }
+                  </ul>
+                  <p class="mt-3 flex flex-wrap justify-between gap-x-2 border-t border-slate-300 pt-2 text-sm font-semibold">
+                    <span>Total {{ lado.etiqueta }}</span>
+                    <span class="font-mono tabular-nums">{{ (lado.campo === 'debe' ? r.totalDebe : r.totalHaber) | number:'1.2-2' }}</span>
+                  </p>
+                </div>
+              }
+            </div>
+            <p class="mt-3 text-sm">Saldo final <strong>{{ importeEnCuentaT(r.saldoFinal, r.cuenta.naturaleza) }}</strong></p>
+          </section>
+        } @else {
         <!-- ============================================================
              Vista desktop: tabla (≥ lg)
              ============================================================ -->
@@ -289,6 +326,7 @@ function primerDiaAnioISO(): string {
             </div>
           </div>
         </div>
+        }
       } @else if (!cargando()) {
         <div class="rounded-xl border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-500">
           Seleccioná una cuenta, un rango de fechas y presioná <strong>Consultar</strong>.
@@ -306,6 +344,18 @@ export class LibroMayorComponent {
   readonly cuentas = signal<PlanCuenta[]>([]);
   readonly centrosCosto = signal<string[]>([]);
   readonly reporte = signal<LibroMayor | null>(null);
+  readonly vistaCuentaT = signal(false);
+  readonly ladosCuentaT = [{ campo: 'debe', etiqueta: 'Debe' }, { campo: 'haber', etiqueta: 'Haber' }] as const;
+  readonly movimientosCuentaT = computed(() => {
+    const movimientos = this.reporte()?.movimientos ?? [];
+    return { debe: movimientos.filter(m => m.debe !== 0), haber: movimientos.filter(m => m.haber !== 0) };
+  });
+
+  importeEnCuentaT(saldo: number, naturaleza: string): string {
+    const netoDebe = naturaleza === 'ACREEDORA' ? -saldo : saldo;
+    const importe = new Intl.NumberFormat('es-EC', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Math.abs(netoDebe));
+    return netoDebe === 0 ? importe : `${importe} ${netoDebe > 0 ? 'deudor' : 'acreedor'}`;
+  }
   readonly cargando = signal(false);
   readonly error = signal<string | null>(null);
   readonly exportando = signal<'pdf' | 'xlsx' | null>(null);

@@ -111,6 +111,27 @@
       @if (!b.cuadra) {
         <p role="status" class="rounded-lg border-l-4 border-estado-pendiente bg-amber-50 p-3 text-sm text-amber-900">El balance presenta un descuadre al corte consultado.</p>
       }
+      @if (tab() === 'balance') {
+        <section class="space-y-2 rounded-xl border border-slate-200 bg-white p-4" aria-labelledby="resultado-en-patrimonio">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h2 id="resultado-en-patrimonio" class="font-semibold text-slate-900">Resultado en el patrimonio</h2>
+            <button type="button" class="rounded-lg border border-slate-300 px-3 py-2 text-sm text-sky-900"
+              (click)="verResultadosAlCorte(b.corteAl)">Ver Estado de Resultados al mismo corte</button>
+          </div>
+          @if (b.resultadoCierre; as cierre) {
+            <p class="text-sm text-slate-600">Traslado a patrimonio en el asiento de cierre #{{ cierre.numero }} del {{ cierre.fecha }}.</p>
+            <ul class="space-y-1 text-sm">
+              @for (linea of cierre.movimientos; track $index) {
+                <li>{{ linea.codigo }} · {{ linea.nombre }} <strong>{{ linea.importe | number:'1.2-2' }} USD</strong></li>
+              } @empty {
+                <li class="text-slate-600">El asiento saldó las cuentas de resultados con utilidad neta de 0,00 USD.</li>
+              }
+            </ul>
+          } @else if (resultadoPendiente(); as pendiente) {
+            <p class="text-sm text-slate-600">El balance incorpora <strong>{{ pendiente.saldo | number:'1.2-2' }} USD</strong> de resultados pendientes de cierre.</p>
+          }
+        </section>
+      }
       <div class="grid gap-3 xl:grid-cols-2">
         <app-grafico-financiero titulo="Composición de activos" [filas]="categoriasActivo()"
           [series]="b.comparativo ? [b.corteAl, b.comparativo.fechaCorte] : [b.corteAl]" />
@@ -619,6 +640,26 @@
             </tr>
 
             <!-- Utilidad neta -->
+            @for (p of partidasContabilizadas(); track p.clave) {
+              <tr class="border-t border-slate-200 bg-slate-50 font-semibold">
+                <td class="px-4 py-2" colspan="2">{{ p.etiqueta }}</td>
+                <td class="px-4 py-2 text-right tabular-nums">{{ p.total | number:'1.2-2' }}</td>
+                @if (comparar() && r.comparativo) {
+                  <td class="px-4 py-2 text-right tabular-nums">{{ p.totalAnterior | number:'1.2-2' }}</td>
+                  <td class="px-4 py-2 text-right tabular-nums">{{ (p.total - p.totalAnterior) | number:'1.2-2' }}</td>
+                }
+              </tr>
+              @for (l of p.cuentas; track l.codigo) {
+                <tr class="border-t border-slate-100">
+                  <td class="px-4 py-2 font-mono">{{ l.codigo }}</td><td class="px-4 py-2">{{ l.nombre }}</td>
+                  <td class="px-4 py-2 text-right tabular-nums">{{ l.saldo | number:'1.2-2' }}</td>
+                  @if (comparar() && r.comparativo) {
+                    <td class="px-4 py-2 text-right tabular-nums">{{ l.saldoAnterior | number:'1.2-2' }}</td>
+                    <td class="px-4 py-2 text-right tabular-nums">{{ (l.saldo - l.saldoAnterior) | number:'1.2-2' }}</td>
+                  }
+                </tr>
+              }
+            }
             <tr class="bg-slate-200">
               <td class="px-4 py-3 font-bold text-slate-900" colspan="2">
                 {{ r.utilidadNeta >= 0 ? 'UTILIDAD NETA DEL EJERCICIO' : 'PÉRDIDA NETA DEL EJERCICIO' }}
@@ -774,6 +815,19 @@
         </div>
 
         <!-- Utilidad neta -->
+        @for (p of partidasContabilizadas(); track p.clave) {
+          <section class="space-y-2 rounded-xl border border-slate-200 bg-white p-3 text-sm">
+            <h3 class="flex justify-between gap-2 font-semibold"><span>{{ p.etiqueta }}</span><span>{{ p.total | number:'1.2-2' }}</span></h3>
+            @if (comparar() && r.comparativo) {
+              <p class="text-slate-600">Anterior {{ p.totalAnterior | number:'1.2-2' }} · Variación {{ (p.total - p.totalAnterior) | number:'1.2-2' }}</p>
+            }
+            <ul>
+              @for (l of p.cuentas; track l.codigo) {
+                <li class="flex justify-between gap-2 border-t border-slate-100 py-1"><span>{{ l.codigo }} · {{ l.nombre }}</span><span>{{ l.saldo | number:'1.2-2' }}</span></li>
+              }
+            </ul>
+          </section>
+        }
         <div class="rounded-xl border border-slate-300 bg-slate-200 p-3 shadow-sm">
           <div class="flex flex-col gap-1">
             <span class="text-sm font-bold text-slate-900">

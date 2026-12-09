@@ -1,7 +1,7 @@
 import type { PlanCuenta } from '../plan-cuentas/plan-cuentas.service';
 import type { TipoOperacion } from './asientos.service';
 
-export type GuiaEspecial = '' | 'COMISION' | 'COBRO';
+export type GuiaEspecial = '' | 'COMISION' | 'COBRO' | 'DEPRECIACION' | 'PROVISION' | 'RESERVA';
 type GuiaAsiento = Exclude<GuiaEspecial, ''> | 'COMPRA' | 'VENTA';
 type Lado = 'debe' | 'haber';
 
@@ -13,6 +13,9 @@ interface OpcionesCuenta {
 const indicaciones: Record<GuiaAsiento, Record<Lado, string>> = {
   COMISION: { debe: 'Comisiones bancarias', haber: 'Bancos' },
   COBRO: { debe: 'Bancos', haber: 'Cuentas por cobrar' },
+  DEPRECIACION: { debe: 'Gasto por depreciación', haber: 'Depreciación acumulada del activo' },
+  PROVISION: { debe: 'Gasto que se reconoce en el período', haber: 'Pasivo o provisión correspondiente' },
+  RESERVA: { debe: 'Utilidad del ejercicio o ganancias acumuladas', haber: 'Reserva legal del patrimonio, según la aplicación aprobada' },
   COMPRA: { debe: 'Gasto, inventario o activo e IVA crédito fiscal si aplica', haber: 'Bancos, caja o proveedores' },
   VENTA: { debe: 'Bancos, caja o cuentas por cobrar', haber: 'Ingresos e IVA por pagar si aplica' },
 };
@@ -44,6 +47,15 @@ function esComisionBancaria(cuenta: PlanCuenta): boolean {
 const criterios: Record<GuiaAsiento, Record<Lado, (cuenta: PlanCuenta) => boolean>> = {
   COMISION: { debe: esComisionBancaria, haber: esBanco },
   COBRO: { debe: esBanco, haber: esCliente },
+  DEPRECIACION: {
+    debe: (c) => c.tipo === 'GASTO' && /\bdepreciacion(?:es)?\b/.test(nombreNormalizado(c)),
+    haber: (c) => c.tipo === 'ACTIVO' && /\bdepreciacion(?:es)? acumulad/.test(nombreNormalizado(c)),
+  },
+  PROVISION: { debe: c => c.tipo === 'GASTO', haber: c => c.tipo === 'PASIVO' },
+  RESERVA: {
+    debe: (c) => c.tipo === 'PATRIMONIO' && /utilidad del ejercicio|ganancia(?:s acumuladas| neta)/.test(nombreNormalizado(c)),
+    haber: (c) => c.tipo === 'PATRIMONIO' && /reserva legal/.test(nombreNormalizado(c)),
+  },
   COMPRA: {
     debe: (c) => c.naturaleza === 'DEUDORA' &&
       (c.tipo === 'GASTO' || c.esActivoFijo === true || c.tipoCuentaIva === 'IVA_COMPRAS' ||
