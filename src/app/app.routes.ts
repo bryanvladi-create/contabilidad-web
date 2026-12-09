@@ -88,6 +88,13 @@ export const routes: Routes = [
           import('./features/formulario-104/formulario-104.component').then((m) => m.Formulario104Component),
       },
       {
+        path: 'retenciones',
+        canActivate: [rolGuard],
+        data: { roles: ['ADMIN', 'CONTADOR', 'AUDITOR', 'AUDITOR_INTERNO', 'AUDITOR_EXTERNO', 'LECTURA'] },
+        loadComponent: () =>
+          import('./features/retenciones/retenciones.component').then(m => m.RetencionesComponent),
+      },
+      {
         path: 'conciliacion-bancaria',
         canActivate: [rolGuard],
         data: { roles: ['CONTADOR'], permiteExtra: true },
