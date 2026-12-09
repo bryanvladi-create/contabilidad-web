@@ -141,6 +141,43 @@ function primerDiaAnioISO(): string {
           }
         </div>
 
+        @if (r.cuentas[0]?.ajustes) {
+          <details class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+            <summary class="cursor-pointer text-sm font-semibold text-slate-800">Ver saldo previo y ajustes del rango</summary>
+            <p class="mt-2 text-xs text-slate-600">Incluye los asientos confirmados con origen Ajuste contable. El saldo ajustado coincide con el Balance de comprobación de esta consulta.</p>
+            <div class="mt-3 overflow-x-auto">
+              <table class="w-full min-w-[43rem] text-sm">
+                <caption class="sr-only">Desglose de ajustes por cuenta en dólares</caption>
+                <thead class="bg-slate-50 text-xs text-slate-600">
+                  <tr>
+                    <th scope="col" class="px-3 py-2 text-left" rowspan="2">Cuenta</th>
+                    <th scope="colgroup" colspan="2" class="px-3 py-2 text-center">Saldo previo</th>
+                    <th scope="colgroup" colspan="2" class="px-3 py-2 text-center">Ajustes</th>
+                    <th scope="colgroup" colspan="2" class="px-3 py-2 text-center">Saldo ajustado</th>
+                  </tr>
+                  <tr>
+                    @for (etiqueta of ['Deudor', 'Acreedor', 'Debe', 'Haber', 'Deudor', 'Acreedor']; track $index) {
+                      <th scope="col" class="px-3 py-2 text-right">{{ etiqueta }}</th>
+                    }
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (c of r.cuentas; track c.cuentaId) {
+                    @if (c.ajustes; as a) {
+                      <tr class="border-t border-slate-100">
+                        <th scope="row" class="px-3 py-2 text-left font-medium">{{ c.codigo }} · {{ c.nombre }}</th>
+                        @for (monto of [a.deudorPrevio, a.acreedorPrevio, a.debe, a.haber, c.saldoDeudor, c.saldoAcreedor]; track $index) {
+                          <td class="px-3 py-2 text-right font-mono">{{ monto | number: '1.2-2' }}</td>
+                        }
+                      </tr>
+                    }
+                  }
+                </tbody>
+              </table>
+            </div>
+          </details>
+        }
+
         <!-- ============================================================
              Vista desktop: tabla (≥ lg)
              ============================================================ -->

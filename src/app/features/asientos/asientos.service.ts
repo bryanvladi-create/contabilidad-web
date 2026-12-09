@@ -5,6 +5,7 @@ import { API_URL } from '../../core/api.config';
 
 export type OrigenAsiento =
   | 'MANUAL'
+  | 'APERTURA'
   | 'CONCILIACION_BANCARIA'
   | 'AJUSTE'
   | 'CIERRE'

@@ -13,6 +13,7 @@ export interface CuentaBalanceComprobacion {
   totalHaber: number;
   saldoDeudor: number;
   saldoAcreedor: number;
+  ajustes?: { debe: number; haber: number; deudorPrevio: number; acreedorPrevio: number };
 }
 
 export interface BalanceComprobacion {
@@ -50,7 +51,7 @@ export class BalanceComprobacionService {
 
   consultar(f: FiltrosBalanceComprobacion): Observable<BalanceComprobacion> {
     return this.http.get<BalanceComprobacion>(`${API_URL}/reportes/balance-comprobacion`, {
-      params: construirParams(f),
+      params: construirParams(f).set('desglosarAjustes', 'true'),
     });
   }
 
