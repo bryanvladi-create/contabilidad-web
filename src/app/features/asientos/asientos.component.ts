@@ -1,4 +1,5 @@
 import { ActivatedRoute, RouterLink } from '@angular/router';
+import { formatearFechaCalendario } from '../../shared/fecha-calendario';
 import { esFechaIso } from '../../shared/rango-rapido.component';
 import { CuentaPickerComponent } from './cuenta-picker.component';
 import { formatNumber } from '@angular/common';
@@ -1375,11 +1376,7 @@ export class AsientosComponent implements AfterViewInit, AfterViewChecked {
   }
 
   fechaCorta(iso: string): string {
-    if (!iso) return '';
-    const soloFecha = iso.split('T')[0] ?? '';
-    const [y, m, d] = soloFecha.split('-');
-    if (!y || !m || !d) return iso;
-    return d + '/' + m + '/' + y;
+    return formatearFechaCalendario(iso);
   }
 
   fechaHora(iso: string): string {

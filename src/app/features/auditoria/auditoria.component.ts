@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@a
 import { HttpErrorResponse } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { formatearFechaCalendario } from '../../shared/fecha-calendario';
 import { AuthService } from '../../core/auth.service';
 import { AccionAuditoria, AuditLog, AuditoriaService } from './auditoria.service';
 import { identidadAuditoria } from './auditoria.identidad';
@@ -104,13 +105,12 @@ const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12
 const ISO_FECHA_REGEX = /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}:\d{2}(\.\d+)?Z?)?$/;
 
 function formatearFecha(iso: string): string {
-  const tieneHora = iso.includes('T');
+  if (!iso.includes('T')) return formatearFechaCalendario(iso);
   const d = new Date(iso);
   if (isNaN(d.getTime())) return iso;
   const dd = String(d.getDate()).padStart(2, '0');
   const mm = String(d.getMonth() + 1).padStart(2, '0');
   const yyyy = d.getFullYear();
-  if (!tieneHora) return `${dd}/${mm}/${yyyy}`;
   const hh = String(d.getHours()).padStart(2, '0');
   const min = String(d.getMinutes()).padStart(2, '0');
   return `${dd}/${mm}/${yyyy} ${hh}:${min}`;
@@ -119,6 +119,7 @@ function formatearFecha(iso: string): string {
 function clasificarYFormatear(
   valor: unknown,
   clave: string,
+  tablaAfectada: string,
 ): { texto: string; variante: FilaAmigable['variante'] } {
   if (valor === null || valor === undefined) {
     return { texto: '—', variante: 'vacio' };
@@ -141,7 +142,9 @@ function clasificarYFormatear(
       return { texto: valor, variante: 'mono' };
     }
     if (ISO_FECHA_REGEX.test(valor)) {
-      return { texto: formatearFecha(valor), variante: 'fecha' };
+      const fechaContable = tablaAfectada === 'asientos_contables' && clave === 'fecha';
+      const texto = fechaContable ? formatearFechaCalendario(valor) : formatearFecha(valor);
+      return { texto, variante: 'fecha' };
     }
     // String que parece número (Prisma Decimal serializado).
     if (esClaveMonetaria(clave) && /^-?\d+(\.\d+)?$/.test(valor)) {
@@ -168,10 +171,10 @@ function clasificarYFormatear(
   return { texto: String(valor), variante: 'normal' };
 }
 
-function humanizar(obj: Record<string, unknown> | null): FilaAmigable[] {
+function humanizar(obj: Record<string, unknown> | null, tablaAfectada: string): FilaAmigable[] {
   if (!obj) return [];
   return Object.entries(obj).map(([clave, valor]) => {
-    const { texto, variante } = clasificarYFormatear(valor, clave);
+    const { texto, variante } = clasificarYFormatear(valor, clave, tablaAfectada);
     return { etiqueta: claveHumana(clave), texto, variante };
   });
 }
@@ -315,7 +318,7 @@ function humanizar(obj: Record<string, unknown> | null): FilaAmigable[] {
                             } @else {
                               <table class="w-full text-xs">
                                 <tbody>
-                                  @for (f of humanizar(log.estadoPrevio); track f.etiqueta) {
+                                  @for (f of humanizar(log.estadoPrevio, log.tablaAfectada); track f.etiqueta) {
                                     <tr class="border-b border-slate-100 last:border-0">
                                       <td class="w-1/3 py-1 pr-2 align-top text-slate-500">{{ f.etiqueta }}</td>
                                       <td class="py-1 align-top break-all" [class]="claseVariante(f.variante)">{{ f.texto }}</td>
@@ -349,7 +352,7 @@ function humanizar(obj: Record<string, unknown> | null): FilaAmigable[] {
                             } @else {
                               <table class="w-full text-xs">
                                 <tbody>
-                                  @for (f of humanizar(log.estadoNuevo); track f.etiqueta) {
+                                  @for (f of humanizar(log.estadoNuevo, log.tablaAfectada); track f.etiqueta) {
                                     <tr class="border-b border-slate-100 last:border-0">
                                       <td class="w-1/3 py-1 pr-2 align-top text-slate-500">{{ f.etiqueta }}</td>
                                       <td class="py-1 align-top break-all" [class]="claseVariante(f.variante)">{{ f.texto }}</td>
@@ -433,7 +436,7 @@ function humanizar(obj: Record<string, unknown> | null): FilaAmigable[] {
                           <pre class="max-h-72 overflow-auto rounded bg-slate-50 p-2 text-xs text-slate-700">{{ jsonBonito(log.estadoPrevio) }}</pre>
                         } @else {
                           <div class="space-y-2 text-xs">
-                            @for (f of humanizar(log.estadoPrevio); track f.etiqueta) {
+                            @for (f of humanizar(log.estadoPrevio, log.tablaAfectada); track f.etiqueta) {
                               <div class="border-b border-slate-100 pb-2 last:border-0 last:pb-0">
                                 <p class="text-slate-500">{{ f.etiqueta }}</p>
                                 <p class="mt-0.5 break-all" [class]="claseVariante(f.variante)">{{ f.texto }}</p>
@@ -465,7 +468,7 @@ function humanizar(obj: Record<string, unknown> | null): FilaAmigable[] {
                           <pre class="max-h-72 overflow-auto rounded bg-slate-50 p-2 text-xs text-slate-700">{{ jsonBonito(log.estadoNuevo) }}</pre>
                         } @else {
                           <div class="space-y-2 text-xs">
-                            @for (f of humanizar(log.estadoNuevo); track f.etiqueta) {
+                            @for (f of humanizar(log.estadoNuevo, log.tablaAfectada); track f.etiqueta) {
                               <div class="border-b border-slate-100 pb-2 last:border-0 last:pb-0">
                                 <p class="text-slate-500">{{ f.etiqueta }}</p>
                                 <p class="mt-0.5 break-all" [class]="claseVariante(f.variante)">{{ f.texto }}</p>

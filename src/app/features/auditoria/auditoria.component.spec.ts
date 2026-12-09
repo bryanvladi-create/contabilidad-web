@@ -91,6 +91,28 @@ describe('AuditoriaComponent · identidad (M9-5)', () => {
   });
 });
 
+describe('AuditoriaComponent · fecha contable', () => {
+  it('muestra el día contable en ambos estados y conserva la hora de creación', async () => {
+    const creadoEn = '2026-12-09T04:38:51.000Z';
+    const f = await montar([evento('121', U_ANA, null, {
+      tablaAfectada: 'asientos_contables',
+      creadoEn,
+      estadoPrevio: { fecha: '2026-12-08' },
+      estadoNuevo: { fecha: '2026-12-09T00:00:00.000Z', creadoEn },
+    })]);
+    const c = f.componentInstance;
+    c.toggleDetalle('121');
+    f.detectChanges();
+
+    const filas = Array.from(dom(f).querySelectorAll('tr'))
+      .map(fila => Array.from(fila.cells, celda => celda.textContent?.trim()).join(' '));
+    expect(filas).toContain('Fecha 08/12/2026');
+    expect(filas).toContain('Fecha 09/12/2026');
+    expect(filas).toContain('Creado en ' + c.fechaHora(creadoEn).slice(0, -3));
+    expect(dom(f).textContent).toContain(c.fechaHora(creadoEn));
+  });
+});
+
 describe('AuditoriaService · contrato HTTP (M9-5)', () => {
   it('GET /audit-logs sin parámetros: el identificador corto jamás viaja al servidor', async () => {
     TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
