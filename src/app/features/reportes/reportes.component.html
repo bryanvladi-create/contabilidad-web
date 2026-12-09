@@ -13,6 +13,9 @@
       <button type="button" (click)="cambiarTab('balance')" [class]="claseTab('balance')">
         Balance General
       </button>
+      <button type="button" (click)="cambiarTab('inicial')" [class]="claseTab('inicial')">
+        Estado de situación financiera inicial
+      </button>
       <button type="button" (click)="cambiarTab('resultados')" [class]="claseTab('resultados')">
         Estado de Resultados
       </button>
@@ -45,9 +48,17 @@
   <!-- ============================================================
        BALANCE GENERAL
        ============================================================ -->
-  @if (tab() === 'balance') {
+  @if (muestraBalance()) {
     <div class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
       <div class="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end sm:justify-between">
+        @if (tab() === 'inicial') {
+          <div class="sm:flex-1">
+            <h2 class="font-semibold text-slate-900">Estado de situación financiera inicial</h2>
+            @if (balance()?.apertura; as apertura) {
+              <p class="text-sm text-slate-600">Asiento de apertura #{{ apertura.numero }} · {{ balance()?.corteAl }}</p>
+            }
+          </div>
+        } @else {
         <div class="sm:flex-1">
           <label class="mb-1 block text-xs font-medium text-slate-600">Corte al</label>
           <input
@@ -57,6 +68,7 @@
             class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm sm:w-auto"
           />
         </div>
+        }
         <div class="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
           <button
             type="button"

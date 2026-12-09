@@ -24,7 +24,7 @@ import {
   TipoReporteTercero,
 } from './reportes.service';
 
-type Tab = 'balance' | 'resultados' | 'terceros';
+type Tab = 'balance' | 'inicial' | 'resultados' | 'terceros';
 
 interface ModalAuxiliar {
   tipo: TipoReporteTercero;
@@ -59,6 +59,7 @@ export class ReportesComponent {
   readonly tab = signal<Tab>('balance');
 
   readonly comparar = signal(false);
+  readonly muestraBalance = computed(() => this.tab() === 'balance' || this.tab() === 'inicial');
 
   readonly hastaBalance = signal(hoyISO());
   readonly balance = signal<BalanceGeneral | null>(null);
@@ -159,7 +160,9 @@ export class ReportesComponent {
   }
 
   cambiarTab(t: Tab): void {
+    const anterior = this.tab();
     this.tab.set(t);
+    if (t !== anterior && this.muestraBalance()) this.cargarBalance();
   }
 
   toggleComparar(): void {
@@ -181,7 +184,7 @@ export class ReportesComponent {
 
   cargarBalance(): void {
     this.consultar(
-      'balance', this.api.balanceGeneral(this.hastaBalance(), this.comparar()),
+      'balance', this.tab() === 'inicial' ? this.api.estadoInicial() : this.api.balanceGeneral(this.hastaBalance(), this.comparar()),
       this.balance, this.cargandoBalance, this.errorBalance, 'No se pudo cargar el balance',
     );
   }
@@ -318,7 +321,7 @@ export class ReportesComponent {
     const r = this.balance();
     if (!r || this.exportandoBalance()) return;
     this.exportar(
-      this.api.descargarBalanceGeneralPdf(r.corteAl.slice(0, 10), Boolean(r.comparativo)),
+      r.apertura ? this.api.descargarEstadoInicial('pdf') : this.api.descargarBalanceGeneralPdf(r.corteAl.slice(0, 10), Boolean(r.comparativo)),
       this.exportandoBalance, this.errorBalance, 'No se pudo exportar el PDF',
     );
   }
@@ -327,7 +330,7 @@ export class ReportesComponent {
     const r = this.balance();
     if (!r || this.exportandoBalance()) return;
     this.exportar(
-      this.api.descargarBalanceGeneralExcel(r.corteAl.slice(0, 10), Boolean(r.comparativo)),
+      r.apertura ? this.api.descargarEstadoInicial('xlsx') : this.api.descargarBalanceGeneralExcel(r.corteAl.slice(0, 10), Boolean(r.comparativo)),
       this.exportandoBalance, this.errorBalance, 'No se pudo exportar el Excel',
     );
   }
