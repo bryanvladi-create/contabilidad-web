@@ -60,6 +60,23 @@
       </div>
     </div>
 
+    @if (!prefillBanco()) {
+      <div>
+        <label for="clase-asiento" class="mb-1 block text-xs font-medium text-slate-600">Tipo de asiento</label>
+        <select id="clase-asiento" [ngModel]="claseAsiento()" (ngModelChange)="cambiarClaseAsiento($event)"
+          [ngModelOptions]="{ standalone: true }" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm sm:max-w-sm">
+          <option value="MANUAL">Asiento ordinario</option>
+          <option value="APERTURA">Saldos iniciales</option>
+          <option value="AJUSTE">Ajuste contable</option>
+        </select>
+        @if (claseAsiento() === 'APERTURA') {
+          <p class="mt-1 text-xs text-slate-600">Para empresas que aún no registran asientos confirmados. Indica el cliente o proveedor de cada saldo pendiente de cobro o pago.</p>
+        } @else if (claseAsiento() === 'AJUSTE') {
+          <p class="mt-1 text-xs text-slate-600">Usa la glosa para explicar el ajuste. Al confirmarlo, aparecerá separado en el Balance de comprobación.</p>
+        }
+      </div>
+    }
+    @if (claseAsiento() !== 'APERTURA') {
     <div class="grid gap-3 sm:grid-cols-2">
       <div>
         <label for="crear-operacion-asiento" class="mb-1 block text-xs font-medium text-slate-600">Operación</label>
@@ -90,6 +107,7 @@
         </div>
       }
     </div>
+    }
 
     <div class="space-y-2">
       <!-- Encabezado de columnas: solo sm+ -->

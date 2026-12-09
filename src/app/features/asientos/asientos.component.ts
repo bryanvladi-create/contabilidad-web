@@ -215,10 +215,16 @@ export class AsientosComponent implements AfterViewInit, AfterViewChecked {
 
   private readonly valores = signal<ValoresForm>(this.snapshot());
 
+  readonly claseAsiento = signal<'MANUAL' | 'APERTURA' | 'AJUSTE'>('MANUAL');
   readonly guiaEspecial = signal<GuiaEspecial>('');
+  private readonly cuentasParaCrear = computed(() =>
+    this.claseAsiento() === 'APERTURA'
+      ? this.cuentasMovimiento().filter(c => ['ACTIVO', 'PASIVO', 'PATRIMONIO'].includes(c.tipo))
+      : this.cuentasMovimiento(),
+  );
   private readonly guiaCrear = computed(() => guiaParaOperacion(this.valores().tipoOperacion, this.guiaEspecial()));
   readonly indicacionesCrear = computed(() => indicacionesAsiento(this.guiaCrear()));
-  private readonly opcionesCrear = computed(() => orientarCuentas(this.cuentasMovimiento(), this.guiaCrear()));
+  private readonly opcionesCrear = computed(() => orientarCuentas(this.cuentasParaCrear(), this.guiaCrear()));
   private readonly opcionesEditar = computed(() =>
     orientarCuentas(this.cuentasMovimiento(), guiaParaOperacion(this.formEditar().tipoOperacion)),
   );
@@ -616,7 +622,9 @@ export class AsientosComponent implements AfterViewInit, AfterViewChecked {
         tipoOperacion: v.tipoOperacion || null,
         estado,
         detalles,
-        ...(this.prefillBanco() && { origen: 'CONCILIACION_BANCARIA' as const }),
+        ...(this.prefillBanco()
+          ? { origen: 'CONCILIACION_BANCARIA' as const }
+          : this.claseAsiento() !== 'MANUAL' ? { origen: this.claseAsiento() } : {}),
       })
       .subscribe({
         next: (asiento) => {
@@ -668,6 +676,14 @@ export class AsientosComponent implements AfterViewInit, AfterViewChecked {
     this.recalcular();
   }
 
+  cambiarClaseAsiento(clase: 'MANUAL' | 'APERTURA' | 'AJUSTE'): void {
+    this.claseAsiento.set(clase);
+    if (clase === 'APERTURA') {
+      this.guiaEspecial.set('');
+      this.form.controls.tipoOperacion.setValue('');
+    }
+  }
+
   descartarPrefillBanco(): void {
     this.prefillBanco.set(null);
     this.resetFormulario();
@@ -676,6 +692,7 @@ export class AsientosComponent implements AfterViewInit, AfterViewChecked {
   private resetFormulario(): void {
     this.prefillBanco.set(null);
     this.guiaEspecial.set('');
+    this.claseAsiento.set('MANUAL');
     this.lineas.clear();
     this.lineas.push(this.lineaVacia());
     this.lineas.push(this.lineaVacia());
