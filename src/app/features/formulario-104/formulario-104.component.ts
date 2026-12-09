@@ -1,4 +1,5 @@
 import { FilaGrafico, GraficoFinancieroComponent } from '../../shared/visualizacion/grafico-financiero.component';
+import { CompensacionIvaComponent } from './compensacion-iva.component';
 import { DecimalPipe } from '@angular/common';
 import { EsqueletoComponent } from '../../shared/esqueleto.component';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
@@ -94,7 +95,7 @@ const ENDPOINT = `${API_URL}/reportes/formulario-104`;
 @Component({
   selector: 'app-formulario-104',
   standalone: true,
-  imports: [GraficoFinancieroComponent, DecimalPipe, EsqueletoComponent, FormsModule],
+  imports: [GraficoFinancieroComponent, DecimalPipe, EsqueletoComponent, FormsModule, CompensacionIvaComponent],
   templateUrl: './formulario-104.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
