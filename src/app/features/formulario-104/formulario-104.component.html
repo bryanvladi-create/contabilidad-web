@@ -97,11 +97,12 @@
             </tbody>
           </table>
         </div>
-        <p class="text-xs text-slate-600">Movimientos confirmados de cuentas clasificadas como IVA, sin reversiones ni cierres. Importes en USD.</p>
+        <p class="text-xs text-slate-600">Movimientos confirmados de cuentas clasificadas como IVA, sin reversiones, cierres ni compensaciones generadas desde el auxiliar. Importes en USD.</p>
       } @else {
         <p role="status" class="text-sm text-slate-700">La empresa no tiene cuentas clasificadas como IVA de compras o de ventas.</p>
       }
     </section>
+    <app-compensacion-iva [periodo]="datos.periodo" />
   }
 
   @if (cuenta(); as seleccionada) {

@@ -1,0 +1,61 @@
+@if (puedeContabilizar()) {
+  <section class="space-y-3 rounded-xl border border-slate-200 bg-white p-4">
+    <h2 class="font-semibold text-slate-900">Compensación contable de IVA · {{ periodo() }}</h2>
+    <p class="text-sm text-slate-700">Aplica el crédito tributario que revisaste contra el IVA por pagar del mismo mes.</p>
+    <button type="button" [disabled]="estado() !== null" (click)="consultar()"
+      class="rounded-lg border border-slate-400 px-3 py-2 text-sm font-medium text-petroleo-oscuro disabled:opacity-50">
+      {{ estado() === 'consultando' ? 'Consultando…' : 'Consultar saldos para compensar' }}
+    </button>
+    @if (error()) {
+      <p role="alert" class="rounded-lg bg-red-50 p-2 text-sm text-red-800">{{ error() }}</p>
+    }
+    @if (disponible(); as datos) {
+      @if (datos.asiento; as asiento) {
+        <p role="status" class="rounded-lg bg-emerald-50 p-2 text-sm text-emerald-800">
+          Compensación contabilizada en el asiento #{{ asiento.numero }} por USD {{ asiento.importe | number:'1.2-2' }}.
+          <a routerLink="/libro-diario" class="ml-1 underline">Abrir Libro Diario</a>
+        </p>
+      } @else if (compras().length && ventas().length) {
+        <form (ngSubmit)="confirmar()" class="space-y-3">
+          <fieldset [disabled]="estado() !== null" class="grid gap-3 sm:grid-cols-2">
+            <label class="text-sm">Debe · IVA ventas
+              <select name="ventasId" [(ngModel)]="ventasId" class="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2">
+                <option value="">Selecciona una cuenta</option>
+                @for (cuenta of ventas(); track cuenta.id) {
+                  <option [value]="cuenta.id">{{ cuenta.codigo }} · {{ cuenta.nombre }}</option>
+                }
+              </select>
+            </label>
+            <label class="text-sm">Haber · IVA compras
+              <select name="comprasId" [(ngModel)]="comprasId" class="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2">
+                <option value="">Selecciona una cuenta</option>
+                @for (cuenta of compras(); track cuenta.id) {
+                  <option [value]="cuenta.id">{{ cuenta.codigo }} · {{ cuenta.nombre }}</option>
+                }
+              </select>
+            </label>
+            <label class="text-sm">Importe revisado (USD)
+              <input name="importe" [(ngModel)]="importe" inputmode="decimal" maxlength="15"
+                class="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2" />
+            </label>
+          </fieldset>
+          @if (maximo() > 0) {
+            <p class="text-sm text-slate-700">Máximo según los saldos de las cuentas seleccionadas USD {{ maximo() | number:'1.2-2' }}.</p>
+          }
+          @if (importeValido(); as monto) {
+            <p class="rounded-lg bg-slate-100 p-2 text-sm">
+              Fecha contable <strong>{{ formatearFecha(datos.fecha) }}</strong> · Debe y Haber <strong>USD {{ monto | number:'1.2-2' }}</strong>.
+            </p>
+          }
+          <p class="text-xs text-slate-600">Si el crédito del mes ya se compensó, revisa el asiento registrado antes de confirmar.</p>
+          <button type="submit" [disabled]="importeValido() === null || estado() !== null"
+            class="rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white disabled:opacity-50">
+            {{ estado() === 'guardando' ? 'Contabilizando…' : 'Confirmar y contabilizar compensación' }}
+          </button>
+        </form>
+      } @else {
+        <p role="status" class="text-sm">Se necesita un saldo disponible de compras y uno de ventas en cuentas de IVA activas.</p>
+      }
+    }
+  </section>
+}

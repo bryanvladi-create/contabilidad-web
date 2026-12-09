@@ -1,6 +1,8 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+import { AuthService } from '../../core/auth.service';
 import { API_URL } from '../../core/api.config';
 import { Formulario104Component } from './formulario-104.component';
 
@@ -11,7 +13,8 @@ describe('IVA / Formulario 104', () => {
   let http: HttpTestingController;
 
   beforeEach(() => {
-    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([]),
+      { provide: AuthService, useValue: { usuario: () => null } }] });
     http = TestBed.inject(HttpTestingController);
     fixture = TestBed.createComponent(Formulario104Component);
     fixture.componentInstance.cambiarPeriodo('2026-11');
