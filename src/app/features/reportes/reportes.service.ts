@@ -30,6 +30,7 @@ export interface BalanceGeneral extends BloqueBalance {
   corteAl: string;
   expresadoEn: string;
   apertura?: { numero: string };
+  arrastre?: { fechaCierre: string };
   comparativo: (BloqueBalance & { fechaCorte: string }) | null;
 }
 
@@ -124,13 +125,14 @@ export class ReportesService {
     return this.http.get<BalanceGeneral>(`${API_URL}/reportes/balance-general`, { params });
   }
 
-  estadoInicial() {
-    return this.http.get<BalanceGeneral>(API_URL + '/reportes/estado-inicial');
+  estadoInicial(anio: number | null) {
+    const params = anio === null ? new HttpParams() : new HttpParams().set('anio', anio);
+    return this.http.get<BalanceGeneral>(API_URL + '/reportes/estado-inicial', { params });
   }
 
-  descargarEstadoInicial(formato: 'pdf' | 'xlsx'): Observable<void> {
+  descargarEstadoInicial(formato: 'pdf' | 'xlsx', anio: number): Observable<void> {
     return this.descargarArchivo(API_URL + '/reportes/estado-inicial.' + formato,
-      new HttpParams(), 'estado-situacion-financiera-inicial.' + formato);
+      new HttpParams().set('anio', anio), 'estado-situacion-financiera-inicial.' + formato);
   }
 
   estadoResultados(desde: string, hasta: string, comparar = false) {
