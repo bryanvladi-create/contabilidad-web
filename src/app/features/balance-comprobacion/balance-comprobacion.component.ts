@@ -11,6 +11,10 @@ import {
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
+import { AuthService } from '../../core/auth.service';
+import { puedeEditar } from '../../core/permisos.util';
+import { RelojService } from '../../core/reloj.service';
 import { ReportesService } from '../reportes/reportes.service';
 import {
   BalanceComprobacion,
@@ -33,7 +37,7 @@ function primerDiaAnioISO(): string {
 @Component({
   selector: 'app-balance-comprobacion',
   standalone: true,
-  imports: [RangoRapidoComponent, EsqueletoComponent, CommonModule, FormsModule, DecimalPipe],
+  imports: [RangoRapidoComponent, EsqueletoComponent, CommonModule, FormsModule, DecimalPipe, RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="space-y-4">
@@ -145,6 +149,12 @@ function primerDiaAnioISO(): string {
           <details class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
             <summary class="cursor-pointer text-sm font-semibold text-slate-800">Ver saldo previo y ajustes del rango</summary>
             <p class="mt-2 text-xs text-slate-600">Incluye los asientos confirmados con origen Ajuste contable. El saldo ajustado coincide con el Balance de comprobación de esta consulta.</p>
+            @if (puedePrepararAjuste()) {
+              <div class="my-3 flex flex-wrap gap-4 text-sm text-sky-800">
+                <a routerLink="/libro-diario" [queryParams]="{ prepararAjuste: 1, ajusteFecha: r.hasta }" class="underline">Preparar ajuste en Libro Diario</a>
+                <a routerLink="/formulario-104" class="underline">Compensar IVA</a>
+              </div>
+            }
             <div class="mt-3 overflow-x-auto">
               <table class="w-full min-w-[43rem] text-sm">
                 <caption class="sr-only">Desglose de ajustes por cuenta en dólares</caption>
@@ -165,7 +175,13 @@ function primerDiaAnioISO(): string {
                   @for (c of r.cuentas; track c.cuentaId) {
                     @if (c.ajustes; as a) {
                       <tr class="border-t border-slate-100">
-                        <th scope="row" class="px-3 py-2 text-left font-medium">{{ c.codigo }} · {{ c.nombre }}</th>
+                        <th scope="row" class="px-3 py-2 text-left font-medium">
+                          {{ c.codigo }} · {{ c.nombre }}
+                          @if (puedePrepararAjuste()) {
+                            <a routerLink="/libro-diario" [queryParams]="{ prepararAjuste: 1, ajusteCuenta: c.cuentaId, ajusteFecha: r.hasta }"
+                              [attr.aria-label]="'Preparar ajuste para ' + c.nombre" class="ml-2 text-xs text-sky-800 underline">Ajustar</a>
+                          }
+                        </th>
                         @for (monto of [a.deudorPrevio, a.acreedorPrevio, a.debe, a.haber, c.saldoDeudor, c.saldoAcreedor]; track $index) {
                           <td class="px-3 py-2 text-right font-mono">{{ monto | number: '1.2-2' }}</td>
                         }
@@ -334,6 +350,12 @@ export class BalanceComprobacionComponent {
   private readonly api = inject(BalanceComprobacionService);
   private readonly reportesApi = inject(ReportesService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly auth = inject(AuthService);
+  private readonly reloj = inject(RelojService);
+
+  puedePrepararAjuste(): boolean {
+    return puedeEditar(this.auth.usuario(), 'asientos.crear', this.reloj.ahora());
+  }
 
   readonly centrosCosto = signal<string[]>([]);
   readonly reporte = signal<BalanceComprobacion | null>(null);

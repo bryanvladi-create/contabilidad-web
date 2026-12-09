@@ -31,6 +31,7 @@ export interface BalanceGeneral extends BloqueBalance {
   expresadoEn: string;
   apertura?: { numero: string };
   arrastre?: { fechaCierre: string };
+  resultadoCierre?: { numero: string; fecha: string; movimientos: { codigo: string; nombre: string; importe: number }[] } | null;
   comparativo: (BloqueBalance & { fechaCorte: string }) | null;
 }
 
@@ -41,6 +42,7 @@ export interface BloqueResultados {
   gastos: { categorias: CategoriaReporte[]; total: number };
   utilidadOperacional: number;
   utilidadNeta: number;
+  partidasResultado?: { clave: string; etiqueta: string; lineas: LineaReporte[]; total: number }[];
   /** Total del informe, incluye costo de ventas cuando existe. */
   totalGastos?: number;
 }
@@ -128,6 +130,13 @@ export class ReportesService {
   estadoInicial(anio: number | null) {
     const params = anio === null ? new HttpParams() : new HttpParams().set('anio', anio);
     return this.http.get<BalanceGeneral>(API_URL + '/reportes/estado-inicial', { params });
+  }
+
+  saldosParaAjuste(fecha: string, cuentas: string[]) {
+    const params = new HttpParams().set('fecha', fecha).set('cuentas', cuentas.join(','));
+    return this.http.get<{ id: string; codigo: string; nombre: string; saldo: number }[]>(
+      `${API_URL}/reportes/saldos-para-ajuste`, { params },
+    );
   }
 
   descargarEstadoInicial(formato: 'pdf' | 'xlsx', anio: number): Observable<void> {

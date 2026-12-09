@@ -72,7 +72,8 @@
         @if (claseAsiento() === 'APERTURA') {
           <p class="mt-1 text-xs text-slate-600">Para empresas que aún no registran asientos confirmados. Indica el cliente o proveedor de cada saldo pendiente de cobro o pago.</p>
         } @else if (claseAsiento() === 'AJUSTE') {
-          <p class="mt-1 text-xs text-slate-600">Usa la glosa para explicar el ajuste. Al confirmarlo, aparecerá separado en el Balance de comprobación.</p>
+          <p class="mt-1 text-xs text-slate-600">Explica el ajuste en la glosa y revisa el efecto por cuenta antes de confirmarlo.</p>
+          <a routerLink="/formulario-104" class="mt-1 inline-block text-sm text-sky-800 underline">Compensar IVA desde el Formulario 104</a>
         }
       </div>
     }
@@ -95,6 +96,11 @@
           <option value="">Según la operación</option>
           <option value="COMISION">Comisión bancaria</option>
           <option value="COBRO">Cobro de cliente</option>
+          @if (claseAsiento() === 'AJUSTE') {
+            <option value="DEPRECIACION">Depreciación</option>
+            <option value="PROVISION">Provisión de gasto</option>
+            <option value="RESERVA">Aplicación del resultado a reserva legal</option>
+          }
         </select>
       </div>
       @if (indicacionesCrear(); as guia) {
@@ -180,6 +186,47 @@
         + Agregar linea
       </button>
     </div>
+
+    @if (claseAsiento() === 'AJUSTE') {
+      <section class="space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-3" aria-labelledby="efecto-del-ajuste">
+        <h2 id="efecto-del-ajuste" class="text-sm font-semibold">Efecto del ajuste</h2>
+        <p class="text-xs text-slate-600">Consulta el saldo contabilizado a la fecha del asiento. Los importes del formulario se muestran como proyección.</p>
+        <button type="button" class="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm disabled:opacity-50"
+          [disabled]="!puedeConsultarAjuste()" (click)="consultarVistaAjuste()">
+          {{ consultandoAjuste() ? 'Consultando…' : 'Revisar efecto del ajuste' }}
+        </button>
+        @if (errorAjuste()) { <p role="alert" class="text-sm text-red-700">{{ errorAjuste() }}</p> }
+        @if (vistaAjuste(); as filas) {
+          <div class="overflow-x-auto">
+            <table class="w-full whitespace-nowrap text-left text-sm">
+              <caption class="sr-only">Saldos contabilizados y proyectados en dólares</caption>
+              <thead><tr><th scope="col">Cuenta</th><th scope="col" class="px-2 text-right">Saldo previo</th><th scope="col" class="px-2 text-right">Debe</th><th scope="col" class="px-2 text-right">Haber</th><th scope="col" class="px-2 text-right">Saldo ajustado</th></tr></thead>
+              <tbody>
+                @for (fila of filas; track fila.codigo) {
+                  <tr class="border-t border-slate-200">
+                    <th scope="row" class="py-2 font-medium">
+                      {{ fila.codigo }} · {{ fila.nombre }}
+                      @if (fila.puedeSaldar) {
+                        <button type="button" (click)="prepararImporteParaSaldar(fila)"
+                          [attr.aria-label]="'Preparar importe para saldar ' + fila.nombre" class="ml-2 text-xs text-sky-800 underline">Saldar</button>
+                      }
+                    </th>
+                    <td class="px-2 text-right tabular-nums">{{ monto(fila.saldo) }}</td>
+                    <td class="px-2 text-right tabular-nums">{{ monto(fila.debe) }}</td>
+                    <td class="px-2 text-right tabular-nums">{{ monto(fila.haber) }}</td>
+                    <td class="px-2 text-right font-semibold tabular-nums">{{ monto(fila.ajustado) }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+          <p class="text-xs text-slate-600">Saldos en USD. Positivo indica saldo deudor y negativo, saldo acreedor.</p>
+          <p class="text-xs text-slate-600">Saldar rellena el importe de la cuenta. Completa la contrapartida antes de guardar.</p>
+        } @else if (saldosAjuste()) {
+          <p class="text-xs text-amber-800">Cambió la fecha, una cuenta o un importe. Vuelve a revisar el efecto.</p>
+        }
+      </section>
+    }
 
     <!-- Totales y botones -->
     <div class="sticky -bottom-4 z-10 flex flex-col gap-3 border-t border-slate-200 bg-white py-3 sm:static sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">

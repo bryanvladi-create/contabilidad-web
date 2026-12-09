@@ -109,15 +109,37 @@ export class ReportesComponent {
       { etiqueta: 'Patrimonio', valores: [b.patrimonio.total, ...(b.comparativo ? [b.comparativo.patrimonio.total] : [])] },
     ];
   });
+  readonly resultadoPendiente = computed(() => this.balance()?.patrimonio.lineas.find(l => l.cuentaId === '__resultado_ejercicio__'));
+  readonly partidasContabilizadas = computed(() => {
+    const resultado = this.resultados();
+    const anteriores = new Map(resultado?.comparativo?.partidasResultado?.map(p => [p.clave, p]));
+    return (resultado?.partidasResultado ?? []).flatMap(partida => {
+      const anterior = anteriores.get(partida.clave);
+      if (!partida.lineas.length && !anterior?.lineas.length) return [];
+      const cuentas = new Map(partida.lineas.map(l => [l.codigo, { ...l, saldoAnterior: 0 }]));
+      for (const l of anterior?.lineas ?? []) {
+        const actual = cuentas.get(l.codigo) ?? { ...l, saldo: 0, saldoAnterior: 0 };
+        cuentas.set(l.codigo, { ...actual, saldoAnterior: l.saldo });
+      }
+      return [{ ...partida, totalAnterior: anterior?.total ?? 0, cuentas: [...cuentas.values()] }];
+    });
+  });
   readonly cascadaResultados = computed<FilaGrafico[]>(() => {
     const r = this.resultados();
-    if (!r || !(r.ingresos.categorias.length || r.gastos.categorias.length || r.costoVenta?.categorias.length)) return [];
+    const partidas = r?.partidasResultado?.filter(p => p.lineas.length) ?? [];
+    if (!r || !(r.ingresos.categorias.length || r.gastos.categorias.length || r.costoVenta?.categorias.length || partidas.length)) return [];
     const filas: FilaGrafico[] = [{ etiqueta: 'Ingresos', valores: [r.ingresos.total] }];
     if (r.costoVenta && r.utilidadBruta != null) {
       filas.push({ etiqueta: 'Costo de ventas', valores: [-r.costoVenta.total], tramo: [r.ingresos.total, r.utilidadBruta] });
       filas.push({ etiqueta: 'Utilidad bruta', valores: [r.utilidadBruta] });
     }
     filas.push({ etiqueta: 'Gastos', valores: [-r.gastos.total], tramo: [r.utilidadBruta ?? r.ingresos.total, r.utilidadOperacional] });
+    let subtotal = r.utilidadOperacional;
+    for (const partida of partidas) {
+      const siguiente = subtotal - partida.total;
+      filas.push({ etiqueta: partida.etiqueta, valores: [-partida.total], tramo: [subtotal, siguiente] });
+      subtotal = siguiente;
+    }
     filas.push({ etiqueta: 'Resultado neto', valores: [r.utilidadNeta] });
     return filas;
   });
@@ -189,6 +211,13 @@ export class ReportesComponent {
       'balance', this.tab() === 'inicial' ? this.api.estadoInicial(this.anioInicial()) : this.api.balanceGeneral(this.hastaBalance(), this.comparar()),
       this.balance, this.cargandoBalance, this.errorBalance, 'No se pudo cargar el balance',
     );
+  }
+
+  verResultadosAlCorte(corte: string): void {
+    this.desdeResultados.set(`${corte.slice(0, 4)}-01-01`);
+    this.hastaResultados.set(corte);
+    this.cambiarTab('resultados');
+    this.cargarResultados();
   }
 
   // ===========================================================================
