@@ -88,3 +88,27 @@ it('descarta una consulta anterior y exporta el balance visible aunque se cambie
   componente.exportarBalancePdf();
   expect(descargarBalanceGeneralPdf).toHaveBeenCalledWith(hasta, false);
 });
+
+it('consulta y exporta el estado inicial por una ruta distinta del balance general', () => {
+  const inicial = { corteAl: desde, apertura: { numero: '1' }, comparativo: null } as BalanceGeneral;
+  const estadoInicial = vi.fn(() => of(inicial));
+  const descargarEstadoInicial = vi.fn(() => of(undefined));
+  const descargarBalanceGeneralPdf = vi.fn();
+  TestBed.configureTestingModule({
+    providers: [
+      { provide: ReportesService, useValue: {
+        balanceGeneral: () => of(null), estadoInicial, descargarEstadoInicial, descargarBalanceGeneralPdf,
+        estadoResultados: () => of(null), saldoTerceros: () => of(null),
+      } },
+      { provide: AuthService, useValue: { empresaCambiando$: new Subject<void>() } },
+    ],
+  });
+  const componente = TestBed.createComponent(ReportesComponent).componentInstance;
+  componente.cambiarTab('inicial');
+  expect(estadoInicial).toHaveBeenCalledOnce();
+  expect(componente.balance()).toEqual(inicial);
+  componente.exportarBalancePdf();
+  componente.exportarBalanceExcel();
+  expect(descargarEstadoInicial.mock.calls).toEqual([['pdf'], ['xlsx']]);
+  expect(descargarBalanceGeneralPdf).not.toHaveBeenCalled();
+});
