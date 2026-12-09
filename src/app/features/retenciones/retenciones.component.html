@@ -1,0 +1,217 @@
+<div class="space-y-5">
+  <header class="flex flex-wrap items-start justify-between gap-3">
+    <div>
+      <h1 class="text-xl font-semibold text-slate-900 sm:text-2xl">Retenciones</h1>
+      <p class="mt-1 text-sm text-slate-600">Consulta comprobantes emitidos y recibidos de Impuesto a la Renta e IVA.</p>
+    </div>
+    @if (puedeEscribir()) {
+      <div class="flex flex-wrap gap-2">
+        <button type="button" (click)="nuevo()" [disabled]="guardando() || leyendo()"
+          class="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm disabled:opacity-60">Registro manual</button>
+        <button type="button" (click)="archivo.click()" [disabled]="guardando() || leyendo()"
+          class="rounded-lg bg-slate-900 px-3 py-2 text-sm font-medium text-white disabled:opacity-60">
+          {{ leyendo() ? 'Leyendo XML…' : 'Importar XML' }}
+        </button>
+        <input #archivo type="file" accept=".xml,text/xml,application/xml" hidden (change)="importar(archivo)" />
+      </div>
+    }
+  </header>
+  @if (error(); as textoError) {
+    <p class="rounded-lg bg-red-50 p-3 text-sm text-red-800" role="alert">{{ textoError }}</p>
+  }
+  @if (aviso(); as textoAviso) {
+    <p class="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800" role="status">{{ textoAviso }}</p>
+  }
+  @if (borrador(); as b) {
+    <form (ngSubmit)="guardar()" class="space-y-4 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+      <h2 class="text-base font-semibold text-slate-900">{{ b.origen === 'XML' ? 'Revisar comprobante importado' : 'Registrar comprobante' }}</h2>
+      @if (b.origen === 'XML') {
+        <dl class="grid gap-2 text-sm sm:grid-cols-2">
+          <div><dt class="text-slate-500">Emisor</dt><dd>{{ b.nombreEmisor }} · {{ b.rucEmisor }}</dd></div>
+          <div><dt class="text-slate-500">Sujeto retenido</dt><dd>{{ b.nombreRetenido }} · {{ b.identificacionRetenido }}</dd></div>
+          <div><dt class="text-slate-500">Emisión y período</dt><dd>{{ b.fechaEmision }} · {{ b.periodoFiscal }}</dd></div>
+          <div class="sm:col-span-2"><dt class="text-slate-500">Clave de acceso</dt><dd class="break-all font-mono">{{ b.claveAcceso }}</dd></div>
+        </dl>
+        <p class="text-xs text-slate-600">La revisión comprueba los datos del archivo. Confirma la autorización en el SRI.</p>
+      } @else {
+        <fieldset [disabled]="guardando()" class="grid gap-3 sm:grid-cols-2">
+          <label class="text-sm sm:col-span-2">Clave de acceso
+            <input name="clave" [(ngModel)]="b.claveAcceso" inputmode="numeric" pattern="[0-9]{49}" maxlength="49" required
+              class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2" />
+          </label>
+          <label class="text-sm">Fecha de emisión
+            <input name="fecha" [(ngModel)]="b.fechaEmision" type="date" required class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2" />
+          </label>
+          <label class="text-sm">Período fiscal
+            <input name="periodoFiscal" [(ngModel)]="b.periodoFiscal" type="month" required class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2" />
+          </label>
+          <label class="text-sm">RUC emisor
+            <input name="ruc" [(ngModel)]="b.rucEmisor" inputmode="numeric" pattern="[0-9]{13}" maxlength="13" required class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2" />
+          </label>
+          <label class="text-sm">Razón social del emisor
+            <input name="nombreEmisor" [(ngModel)]="b.nombreEmisor" maxlength="300" required class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2" />
+          </label>
+          <label class="text-sm">Identificación del sujeto retenido
+            <input name="retenido" [(ngModel)]="b.identificacionRetenido" maxlength="20" required class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2" />
+          </label>
+          <label class="text-sm">Razón social del sujeto retenido
+            <input name="nombreRetenido" [(ngModel)]="b.nombreRetenido" maxlength="300" required class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2" />
+          </label>
+        </fieldset>
+      }
+      @if (b.origen === 'MANUAL') {
+        <fieldset [disabled]="guardando()" class="space-y-2">
+          <legend class="text-sm font-semibold">Líneas de retención</legend>
+          @for (l of b.lineas; track l; let i = $index) {
+            <div class="grid gap-2 rounded-lg border border-slate-200 bg-slate-50 p-3 sm:grid-cols-3 lg:grid-cols-6">
+              <label class="text-xs">Impuesto
+                <select [name]="'impuesto'+i" [(ngModel)]="l.impuesto" class="mt-1 w-full rounded border border-slate-300 bg-white px-2 py-2">
+                  <option value="1">Renta</option><option value="2">IVA</option>
+                </select>
+              </label>
+              <label class="text-xs">Código SRI
+                <input [name]="'codigo'+i" [(ngModel)]="l.codigo" maxlength="8" required class="mt-1 w-full rounded border border-slate-300 bg-white px-2 py-2" />
+              </label>
+              <label class="text-xs">Base USD
+                <input [name]="'base'+i" [(ngModel)]="l.base" inputmode="decimal" pattern="[0-9]{1,12}(\.[0-9]{1,2})?" required class="mt-1 w-full rounded border border-slate-300 bg-white px-2 py-2" />
+              </label>
+              <label class="text-xs">Porcentaje
+                <input [name]="'porcentaje'+i" [(ngModel)]="l.porcentaje" inputmode="decimal" pattern="[0-9]{1,3}(\.[0-9]{1,4})?" required class="mt-1 w-full rounded border border-slate-300 bg-white px-2 py-2" />
+              </label>
+              <label class="text-xs">Valor retenido USD
+                <input [name]="'valor'+i" [(ngModel)]="l.valor" inputmode="decimal" pattern="[0-9]{1,12}(\.[0-9]{1,2})?" required class="mt-1 w-full rounded border border-slate-300 bg-white px-2 py-2" />
+              </label>
+              <button type="button" (click)="quitarLinea(i)" [disabled]="b.lineas.length === 1"
+                class="self-end rounded-lg border border-slate-300 px-2 py-2 text-sm disabled:opacity-40">Quitar línea</button>
+              <label class="text-xs">Tipo de sustento
+                <input [name]="'tipoDoc'+i" [(ngModel)]="l.tipoSustento" maxlength="3" placeholder="Ej. 01" inputmode="numeric" class="mt-1 w-full rounded border border-slate-300 bg-white px-2 py-2" />
+              </label>
+              <label class="text-xs sm:col-span-2">Número de sustento
+                <input [name]="'numDoc'+i" [(ngModel)]="l.numeroSustento" maxlength="17" placeholder="001-001-000000001" class="mt-1 w-full rounded border border-slate-300 bg-white px-2 py-2" />
+              </label>
+              <label class="text-xs">Fecha del sustento
+                <input [name]="'fechaDoc'+i" [(ngModel)]="l.fechaSustento" type="date" class="mt-1 w-full rounded border border-slate-300 bg-white px-2 py-2" />
+              </label>
+            </div>
+          }
+          <button type="button" (click)="agregarLinea()" [disabled]="b.lineas.length >= 200"
+            class="rounded-lg border border-slate-300 px-3 py-2 text-sm disabled:opacity-50">Añadir línea</button>
+          <p class="text-xs text-slate-600">Escribe los valores del comprobante. Usa punto para los decimales.</p>
+        </fieldset>
+      } @else {
+        <ng-container [ngTemplateOutlet]="tablaLineas" [ngTemplateOutletContext]="{ $implicit: b.lineas }"></ng-container>
+      }
+      <div class="flex flex-wrap justify-end gap-2">
+        <button type="button" (click)="borrador.set(null)" [disabled]="guardando()"
+          class="rounded-lg border border-slate-300 px-3 py-2 text-sm disabled:opacity-60">Cancelar</button>
+        <button type="submit" [disabled]="guardando() || leyendo()" class="rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white disabled:opacity-60">
+          {{ guardando() ? 'Guardando…' : 'Guardar comprobante' }}
+        </button>
+      </div>
+    </form>
+  }
+
+  <form (ngSubmit)="consultar(filtroPeriodo.value, filtroAmbiente.value)" class="flex flex-wrap items-end gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+    <label class="text-sm">Período fiscal
+      <input #filtroPeriodo type="month" [value]="periodo()" required class="mt-1 block rounded-lg border border-slate-300 px-3 py-2" />
+    </label>
+    <label class="text-sm">Ambiente SRI
+      <select #filtroAmbiente [value]="ambiente()" class="mt-1 block rounded-lg border border-slate-300 px-3 py-2">
+        <option value="2">Producción</option><option value="1">Pruebas</option>
+      </select>
+    </label>
+    <button type="submit" class="rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white">Consultar</button>
+  </form>
+
+  @if (consultando()) {
+    <p class="text-sm text-slate-600" role="status">Cargando comprobantes…</p>
+  } @else if (!filas().length) {
+    <p class="rounded-xl border border-dashed border-slate-300 p-5 text-sm text-slate-600">No hay comprobantes para los filtros consultados.</p>
+  } @else {
+    <div class="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm">
+      <table class="w-full min-w-[42rem] text-left text-sm">
+        <caption class="sr-only">Comprobantes de retención</caption>
+        <thead class="bg-slate-50 text-xs text-slate-600">
+          <tr><th scope="col" class="p-3">Fecha</th><th scope="col" class="p-3">Comprobante</th>
+            <th scope="col" class="p-3">Dirección</th><th scope="col" class="p-3">Contraparte</th><th scope="col" class="p-3">Asiento</th></tr>
+        </thead>
+        <tbody>
+          @for (r of filas(); track r.id) {
+            <tr class="border-t border-slate-100">
+              <td class="p-3">{{ r.fechaEmision }}</td>
+              <td class="p-3"><button type="button" class="font-mono font-medium text-sky-800 underline" (click)="abrir(r)">{{ r.numero }}</button></td>
+              <td class="p-3">{{ r.direccion === 'EMITIDA' ? 'Emitida' : 'Recibida' }}</td>
+              <td class="p-3">{{ r.direccion === 'EMITIDA' ? r.nombreRetenido : r.nombreEmisor }}</td>
+              <td class="p-3">{{ r.asiento ? '#' + r.asiento.numero + ' · ' + r.asiento.estado : 'Sin vínculo' }}</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  }
+  @if (pagina() > 1 || siguiente()) {
+    <div class="flex justify-end gap-2 text-sm">
+      <button type="button" [disabled]="pagina() === 1 || consultando()" (click)="pagina.update(reducirPagina)"
+        class="rounded border border-slate-300 px-3 py-1 disabled:opacity-40">Anterior</button>
+      <span class="self-center">Página {{ pagina() }}</span>
+      <button type="button" [disabled]="!siguiente() || consultando()" (click)="pagina.update(aumentarPagina)"
+        class="rounded border border-slate-300 px-3 py-1 disabled:opacity-40">Siguiente</button>
+    </div>
+  }
+
+  @if (abierto(); as r) {
+    <section class="space-y-4 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+      <div class="flex justify-between gap-3">
+        <h2 class="font-semibold">Comprobante {{ r.numero }}</h2>
+        <button type="button" (click)="abierto.set(null)" class="text-sm text-sky-800 underline">Cerrar detalle</button>
+      </div>
+      <dl class="grid gap-2 text-sm sm:grid-cols-2">
+        <div><dt class="text-slate-500">Emisor</dt><dd>{{ r.nombreEmisor }} · {{ r.rucEmisor }}</dd></div>
+        <div><dt class="text-slate-500">Sujeto retenido</dt><dd>{{ r.nombreRetenido }} · {{ r.identificacionRetenido }}</dd></div>
+        <div><dt class="text-slate-500">Emisión · período · origen</dt><dd>{{ r.fechaEmision }} · {{ r.periodoFiscal }} · {{ r.origen }}</dd></div>
+        <div><dt class="text-slate-500">Ambiente</dt><dd>{{ r.ambiente === 2 ? 'Producción' : 'Pruebas' }}</dd></div>
+        <div class="sm:col-span-2"><dt class="text-slate-500">Clave de acceso</dt><dd class="break-all font-mono">{{ r.claveAcceso }}</dd></div>
+      </dl>
+      <ng-container [ngTemplateOutlet]="tablaLineas" [ngTemplateOutletContext]="{ $implicit: r.lineas }"></ng-container>
+      @if (r.asiento; as asiento) {
+        <p class="text-sm">Asiento #{{ asiento.numero }} · {{ asiento.fecha }} · {{ asiento.estado }} · {{ asiento.glosa }}</p>
+      }
+      @if (puedeEscribir()) {
+        <form (ngSubmit)="vincular(numeroAsiento)" class="flex flex-wrap items-end gap-2">
+          <label class="text-sm">Número de asiento confirmado
+            <input name="numeroAsiento" [(ngModel)]="numeroAsiento" inputmode="numeric" pattern="[1-9][0-9]{0,17}" required
+              class="mt-1 block rounded-lg border border-slate-300 px-3 py-2" />
+          </label>
+          <button type="submit" [disabled]="vinculando()" class="rounded-lg bg-slate-900 px-3 py-2 text-sm text-white disabled:opacity-60">Vincular asiento</button>
+          @if (r.asiento) {
+            <button type="button" [disabled]="vinculando()" (click)="vincular(null)" class="rounded-lg border border-slate-300 px-3 py-2 text-sm disabled:opacity-60">Quitar vínculo</button>
+          }
+        </form>
+      }
+    </section>
+  }
+</div>
+
+<ng-template #tablaLineas let-lineas>
+  <div class="overflow-x-auto rounded-lg border border-slate-200">
+    <table class="w-full min-w-[42rem] text-left text-sm">
+      <caption class="sr-only">Valores de retención por documento de sustento</caption>
+      <thead class="bg-slate-50 text-xs text-slate-600">
+        <tr><th scope="col" class="p-2">Impuesto · código</th><th scope="col" class="p-2">Sustento</th>
+          <th scope="col" class="p-2">Base USD</th><th scope="col" class="p-2">Porcentaje</th>
+          <th scope="col" class="p-2">Retenido USD</th><th scope="col" class="p-2">Revisión</th></tr>
+      </thead>
+      <tbody>
+        @for (l of lineas; track $index) {
+          <tr class="border-t border-slate-100">
+            <td class="p-2">{{ l.impuesto === '1' ? 'Renta' : 'IVA' }} · {{ l.codigo }}</td>
+            <td class="p-2">{{ l.numeroSustento ? l.tipoSustento + ' · ' + l.numeroSustento : 'Sin referencia' }}</td>
+            <td class="p-2 font-mono">{{ l.base }}</td><td class="p-2 font-mono">{{ l.porcentaje }} %</td>
+            <td class="p-2 font-mono">{{ l.valor }}</td>
+            <td class="p-2 text-amber-800">{{ l.diferencia && l.diferencia !== '0.00' ? 'Diferencia de USD ' + l.diferencia : '—' }}</td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+</ng-template>

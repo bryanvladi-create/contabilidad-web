@@ -33,7 +33,7 @@ function planas(f: ReturnType<typeof montar>): string[] {
   return f.componentInstance.menuFiltrado().flatMap((i) => (i.tipo === 'link' ? [i.etiqueta] : i.items.map((s) => s.etiqueta)));
 }
 
-const CONTABILIDAD = ['Plan de cuentas', 'Libro diario', 'Libro mayor', 'Balance de comprobación', 'Estados financieros', 'Períodos contables', 'Notas por período', 'IVA / Formulario 104'];
+const CONTABILIDAD = ['Plan de cuentas', 'Libro diario', 'Libro mayor', 'Balance de comprobación', 'Estados financieros', 'Períodos contables', 'Notas por período', 'IVA / Formulario 104', 'Retenciones'];
 const TERCEROS = 'Terceros[Clientes, Proveedores]';
 const vigente = () => ({ vigente: true, expiraEn: new Date(Date.now() + 30 * 60_000).toISOString() });
 const vencido = () => ({ vigente: true, expiraEn: new Date(Date.now() - 60_000).toISOString() });

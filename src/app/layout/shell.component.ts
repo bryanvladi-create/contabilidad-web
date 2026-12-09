@@ -458,6 +458,13 @@ export class ShellComponent {
         },
         {
           tipo: 'link',
+          etiqueta: 'Retenciones',
+          ruta: '/retenciones',
+          listo: true,
+          rolesPermitidos: ['ADMIN', 'CONTADOR', 'AUDITOR', 'AUDITOR_INTERNO', 'AUDITOR_EXTERNO', 'LECTURA'],
+        },
+        {
+          tipo: 'link',
           etiqueta: 'Conciliación bancaria',
           ruta: '/conciliacion-bancaria',
           listo: true,
