@@ -95,6 +95,13 @@ export const routes: Routes = [
           import('./features/retenciones/retenciones.component').then(m => m.RetencionesComponent),
       },
       {
+        path: 'rol-pagos',
+        canActivate: [rolGuard],
+        data: { roles: ['ADMIN', 'CONTADOR'], permiteExtra: true },
+        loadComponent: () =>
+          import('./features/rol-pagos/rol-pagos.component').then(m => m.RolPagosComponent),
+      },
+      {
         path: 'conciliacion-bancaria',
         canActivate: [rolGuard],
         data: { roles: ['CONTADOR'], permiteExtra: true },

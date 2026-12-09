@@ -465,6 +465,14 @@ export class ShellComponent {
         },
         {
           tipo: 'link',
+          etiqueta: 'Rol de pagos',
+          ruta: '/rol-pagos',
+          listo: true,
+          rolesPermitidos: ['ADMIN', 'CONTADOR'],
+          permiteExtra: true,
+        },
+        {
+          tipo: 'link',
           etiqueta: 'Conciliación bancaria',
           ruta: '/conciliacion-bancaria',
           listo: true,
