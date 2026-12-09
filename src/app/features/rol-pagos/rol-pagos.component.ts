@@ -10,6 +10,7 @@ import { RelojService } from '../../core/reloj.service';
 import { puedeAccederPorRol } from '../../core/rol.guard';
 import { formatearFechaCalendario } from '../../shared/fecha-calendario';
 import { PlanCuenta, PlanCuentasService } from '../plan-cuentas/plan-cuentas.service';
+import { ClaveCuentaRol, sugerirCuentasRol } from './rol-pagos.cuentas';
 import { FilaRol, leerRolCsv, PLANTILLA_ROL, resumirRol } from './rol-pagos.csv';
 
 interface RolContabilizado {
@@ -55,10 +56,11 @@ export class RolPagosComponent {
   readonly aviso = signal('');
   readonly puedeEscribir = computed(() =>
     puedeAccederPorRol(this.auth.usuario(), ['CONTADOR'], false, true, this.reloj.ahora()));
+  readonly sugerencias = computed(() => sugerirCuentasRol(this.catalogo()));
   readonly totales = computed(() => resumirRol(this.filas()));
   readonly lineas = computed(() => {
     const t = this.totales();
-    return [
+    const lineas: { clave: ClaveCuentaRol; concepto: string; debe: number; haber: number }[] = [
       { clave: 'remuneracion', concepto: 'Remuneración', debe: t.remuneracion, haber: 0 },
       { clave: 'beneficios', concepto: 'Beneficios incluidos en el rol', debe: t.beneficios, haber: 0 },
       { clave: 'gastoPatronal', concepto: 'Gasto por aporte patronal', debe: t.aportePatronal, haber: 0 },
@@ -66,14 +68,15 @@ export class RolPagosComponent {
       { clave: 'rentaPorPagar', concepto: 'Retención de Renta por pagar', debe: 0, haber: t.retencionRenta },
       { clave: 'descuentosPorPagar', concepto: 'Otros descuentos por pagar', debe: 0, haber: t.otrosDescuentos },
       { clave: 'sueldosPorPagar', concepto: 'Sueldos por pagar', debe: 0, haber: t.liquido },
-    ].filter(linea => linea.debe || linea.haber);
+    ];
+    return lineas.filter(linea => linea.debe || linea.haber);
   });
 
   readonly formatearFecha = formatearFechaCalendario;
   readonly plantilla = 'data:text/csv;charset=utf-8,' + encodeURIComponent('\uFEFF' + PLANTILLA_ROL);
   periodo = '';
   fecha = '';
-  cuentas: Record<string, string> = {};
+  cuentas: Partial<Record<ClaveCuentaRol, string>> = {};
 
   constructor() {
     effect(() => {
@@ -95,7 +98,9 @@ export class RolPagosComponent {
       this.consultar();
       if (this.puedeEscribir()) this.plan.listar().pipe(takeUntilDestroyed(this.destroy)).subscribe({
         next: cuentas => {
-          if (empresa === this.empresa) this.catalogo.set(cuentas.filter(cuenta => cuenta.activo && cuenta.aceptaMovimiento));
+          if (empresa !== this.auth.usuario()?.empresaId) return;
+          this.catalogo.set(cuentas.filter(cuenta => cuenta.activo && cuenta.aceptaMovimiento));
+          this.aplicarSugerencias();
         },
         error: err => { if (empresa === this.empresa) this.error.set(mensaje(err)); },
       });
@@ -139,9 +144,19 @@ export class RolPagosComponent {
     try {
       if (archivo.size > 256 * 1024) throw new Error('El archivo no puede superar 256 KiB.');
       const texto = await archivo.text();
-      if (lectura === this.lectura) this.filas.set(leerRolCsv(texto));
+      if (lectura !== this.lectura) return;
+      this.filas.set(leerRolCsv(texto));
+      this.aplicarSugerencias();
     } catch (err) {
       if (lectura === this.lectura) this.error.set(mensaje(err));
+    }
+  }
+
+  private aplicarSugerencias(): void {
+    const sugerencias = this.sugerencias();
+    for (const { clave } of this.lineas()) {
+      const sugerencia = sugerencias[clave];
+      if (sugerencia) this.cuentas[clave] ??= sugerencia.cuentaId;
     }
   }
 
