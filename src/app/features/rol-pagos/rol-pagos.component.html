@@ -30,7 +30,7 @@
       @if (filas().length) {
         <div class="space-y-2">
           <h3 class="font-medium text-slate-900">Asiento propuesto</h3>
-          <p class="text-sm text-slate-600" role="status">{{ filas().length }} filas verificadas. La confirmación registrará los gastos y las obligaciones por pagar.</p>
+          <p class="text-sm text-slate-600" role="status">{{ filas().length }} filas verificadas. Revisa las cuentas sugeridas y selecciona las que falten antes de confirmar.</p>
           <div class="overflow-x-auto">
             <table class="w-full min-w-[36rem] text-left text-sm">
               <thead class="bg-slate-100 text-slate-700">
@@ -47,6 +47,13 @@
                           <option [value]="cuenta.id">{{ cuenta.codigo }} · {{ cuenta.nombre }}</option>
                         }
                       </select>
+                      @if (sugerencias()[linea.clave]; as sugerencia) {
+                        @if (cuentas[linea.clave] === sugerencia.cuentaId) {
+                          <span class="mt-1 block text-xs text-slate-600">
+                            {{ sugerencia.general ? 'Sugerida · cuenta general por pagar' : 'Cuenta sugerida' }}
+                          </span>
+                        }
+                      }
                     </td>
                     <td class="p-2 text-right tabular-nums">{{ linea.debe / 100 | number:'1.2-2' }}</td>
                     <td class="p-2 text-right tabular-nums">{{ linea.haber / 100 | number:'1.2-2' }}</td>
