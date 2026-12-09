@@ -54,8 +54,15 @@
         @if (tab() === 'inicial') {
           <div class="sm:flex-1">
             <h2 class="font-semibold text-slate-900">Estado de situación financiera inicial</h2>
+            <label for="ejercicio-inicial" class="mt-2 block text-xs font-medium text-slate-600">Ejercicio</label>
+            <input id="ejercicio-inicial" type="number" inputmode="numeric" min="1000" max="9999" step="1"
+              [ngModel]="anioInicial()" (ngModelChange)="anioInicial.set($event)"
+              [placeholder]="balance()?.corteAl?.slice(0, 4) ?? 'Automático'"
+              class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm sm:w-32" />
             @if (balance()?.apertura; as apertura) {
-              <p class="text-sm text-slate-600">Asiento de apertura #{{ apertura.numero }} · {{ balance()?.corteAl }}</p>
+              <p class="mt-2 text-sm text-slate-600">Asiento de apertura #{{ apertura.numero }} · {{ balance()?.corteAl }}</p>
+            } @else if (balance()?.arrastre; as arrastre) {
+              <p class="mt-2 text-sm text-slate-600">Saldos al {{ balance()?.corteAl }} · Arrastrados del cierre al {{ arrastre.fechaCierre }}</p>
             }
           </div>
         } @else {

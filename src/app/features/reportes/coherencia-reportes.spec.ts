@@ -89,8 +89,8 @@ it('descarta una consulta anterior y exporta el balance visible aunque se cambie
   expect(descargarBalanceGeneralPdf).toHaveBeenCalledWith(hasta, false);
 });
 
-it('consulta y exporta el estado inicial por una ruta distinta del balance general', () => {
-  const inicial = { corteAl: desde, apertura: { numero: '1' }, comparativo: null } as BalanceGeneral;
+it('consulta el arrastre y exporta el ejercicio mostrado por la ruta del estado inicial', () => {
+  const inicial = { corteAl: '2027-01-01', arrastre: { fechaCierre: '2026-12-31' }, comparativo: null } as BalanceGeneral;
   const estadoInicial = vi.fn(() => of(inicial));
   const descargarEstadoInicial = vi.fn(() => of(undefined));
   const descargarBalanceGeneralPdf = vi.fn();
@@ -105,10 +105,14 @@ it('consulta y exporta el estado inicial por una ruta distinta del balance gener
   });
   const componente = TestBed.createComponent(ReportesComponent).componentInstance;
   componente.cambiarTab('inicial');
-  expect(estadoInicial).toHaveBeenCalledOnce();
+  expect(estadoInicial).toHaveBeenCalledWith(null);
+  componente.anioInicial.set(2027);
+  componente.cargarBalance();
+  expect(estadoInicial).toHaveBeenLastCalledWith(2027);
   expect(componente.balance()).toEqual(inicial);
+  componente.anioInicial.set(2026);
   componente.exportarBalancePdf();
   componente.exportarBalanceExcel();
-  expect(descargarEstadoInicial.mock.calls).toEqual([['pdf'], ['xlsx']]);
+  expect(descargarEstadoInicial.mock.calls).toEqual([['pdf', 2027], ['xlsx', 2027]]);
   expect(descargarBalanceGeneralPdf).not.toHaveBeenCalled();
 });

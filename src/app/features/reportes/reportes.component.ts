@@ -62,6 +62,7 @@ export class ReportesComponent {
   readonly muestraBalance = computed(() => this.tab() === 'balance' || this.tab() === 'inicial');
 
   readonly hastaBalance = signal(hoyISO());
+  readonly anioInicial = signal<number | null>(null);
   readonly balance = signal<BalanceGeneral | null>(null);
   readonly cargandoBalance = signal(false);
   readonly errorBalance = signal<string | null>(null);
@@ -149,6 +150,7 @@ export class ReportesComponent {
     this.cargarTerceros();
 
     this.auth.empresaCambiando$.pipe(takeUntilDestroyed()).subscribe(() => {
+      this.anioInicial.set(null);
       this.balance.set(null);
       this.resultados.set(null);
       this.saldosTerceros.set(null);
@@ -184,7 +186,7 @@ export class ReportesComponent {
 
   cargarBalance(): void {
     this.consultar(
-      'balance', this.tab() === 'inicial' ? this.api.estadoInicial() : this.api.balanceGeneral(this.hastaBalance(), this.comparar()),
+      'balance', this.tab() === 'inicial' ? this.api.estadoInicial(this.anioInicial()) : this.api.balanceGeneral(this.hastaBalance(), this.comparar()),
       this.balance, this.cargandoBalance, this.errorBalance, 'No se pudo cargar el balance',
     );
   }
@@ -321,7 +323,7 @@ export class ReportesComponent {
     const r = this.balance();
     if (!r || this.exportandoBalance()) return;
     this.exportar(
-      r.apertura ? this.api.descargarEstadoInicial('pdf') : this.api.descargarBalanceGeneralPdf(r.corteAl.slice(0, 10), Boolean(r.comparativo)),
+      this.tab() === 'inicial' ? this.api.descargarEstadoInicial('pdf', Number(r.corteAl.slice(0, 4))) : this.api.descargarBalanceGeneralPdf(r.corteAl.slice(0, 10), Boolean(r.comparativo)),
       this.exportandoBalance, this.errorBalance, 'No se pudo exportar el PDF',
     );
   }
@@ -330,7 +332,7 @@ export class ReportesComponent {
     const r = this.balance();
     if (!r || this.exportandoBalance()) return;
     this.exportar(
-      r.apertura ? this.api.descargarEstadoInicial('xlsx') : this.api.descargarBalanceGeneralExcel(r.corteAl.slice(0, 10), Boolean(r.comparativo)),
+      this.tab() === 'inicial' ? this.api.descargarEstadoInicial('xlsx', Number(r.corteAl.slice(0, 4))) : this.api.descargarBalanceGeneralExcel(r.corteAl.slice(0, 10), Boolean(r.comparativo)),
       this.exportandoBalance, this.errorBalance, 'No se pudo exportar el Excel',
     );
   }
