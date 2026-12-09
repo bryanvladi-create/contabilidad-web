@@ -29,6 +29,7 @@ export interface BloqueBalance {
 export interface BalanceGeneral extends BloqueBalance {
   corteAl: string;
   expresadoEn: string;
+  apertura?: { numero: string };
   comparativo: (BloqueBalance & { fechaCorte: string }) | null;
 }
 
@@ -121,6 +122,15 @@ export class ReportesService {
     let params = new HttpParams().set('hasta', hasta);
     if (comparar) params = params.set('comparar', 'true');
     return this.http.get<BalanceGeneral>(`${API_URL}/reportes/balance-general`, { params });
+  }
+
+  estadoInicial() {
+    return this.http.get<BalanceGeneral>(API_URL + '/reportes/estado-inicial');
+  }
+
+  descargarEstadoInicial(formato: 'pdf' | 'xlsx'): Observable<void> {
+    return this.descargarArchivo(API_URL + '/reportes/estado-inicial.' + formato,
+      new HttpParams(), 'estado-situacion-financiera-inicial.' + formato);
   }
 
   estadoResultados(desde: string, hasta: string, comparar = false) {
