@@ -38,6 +38,9 @@ const ETIQUETAS: Record<string, string> = {
   aceptaMovimiento: 'Acepta movimiento',
 
   numero: 'Número',
+  numeroAsientoAnulado: 'Asiento anulado',
+  motivoAnulacion: 'Motivo de la anulación',
+  numeroReversion: 'Asiento de reversión',
   fecha: 'Fecha',
   glosa: 'Glosa',
   origen: 'Origen',
@@ -137,6 +140,9 @@ function clasificarYFormatear(
   }
 
   if (typeof valor === 'string') {
+    if ((clave === 'numeroAsientoAnulado' || clave === 'numeroReversion') && /^\d+$/.test(valor)) {
+      return { texto: `#${valor}`, variante: 'mono' };
+    }
     if (UUID_REGEX.test(valor)) {
       // UUID completo, sin acortar.
       return { texto: valor, variante: 'mono' };
@@ -151,7 +157,7 @@ function clasificarYFormatear(
       return { texto: Number(valor).toFixed(2), variante: 'moneda' };
     }
     // XML o textos muy largos: no los mostramos en la vista amigable.
-    if (valor.length > 200) {
+    if (valor.length > 200 && clave !== 'motivoAnulacion') {
       return { texto: `[texto largo, ${valor.length} caracteres]`, variante: 'anidado' };
     }
     return { texto: valor, variante: 'normal' };
@@ -173,7 +179,7 @@ function clasificarYFormatear(
 
 function humanizar(obj: Record<string, unknown> | null, tablaAfectada: string): FilaAmigable[] {
   if (!obj) return [];
-  return Object.entries(obj).map(([clave, valor]) => {
+  return Object.entries(obj).filter(([clave]) => clave !== 'numero' || obj['numeroReversion'] !== obj['numero']).map(([clave, valor]) => {
     const { texto, variante } = clasificarYFormatear(valor, clave, tablaAfectada);
     return { etiqueta: claveHumana(clave), texto, variante };
   });
