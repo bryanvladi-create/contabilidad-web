@@ -113,6 +113,22 @@ describe('AuditoriaComponent · fecha contable', () => {
   });
 });
 
+it('muestra el asiento anulado, el motivo completo y el número de reversión', async () => {
+  const motivo = 'Corrección contable de prueba. '.repeat(10).trim();
+  const f = await montar([evento('126', U_ANA, null, {
+    tablaAfectada: 'asientos_contables', accion: 'INSERT',
+    estadoNuevo: { numero: '126', origen: 'REVERSION', numeroAsientoAnulado: '125', motivoAnulacion: motivo, numeroReversion: '126' },
+  })]);
+  f.componentInstance.toggleDetalle('126');
+  f.detectChanges();
+  const filas = Array.from(dom(f).querySelectorAll('tr'))
+    .map(fila => Array.from(fila.cells, celda => celda.textContent?.trim()).join(' '));
+  expect(filas).toContain('Asiento anulado #125');
+  expect(filas).toContain('Asiento de reversión #126');
+  expect(filas).toContain('Motivo de la anulación ' + motivo);
+  expect(filas).not.toContain('Número 126');
+});
+
 describe('AuditoriaService · contrato HTTP (M9-5)', () => {
   it('GET /audit-logs sin parámetros: el identificador corto jamás viaja al servidor', async () => {
     TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
