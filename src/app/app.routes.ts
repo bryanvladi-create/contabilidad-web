@@ -81,6 +81,12 @@ export const routes: Routes = [
           ),
       },
       {
+        path: 'sri',
+        canActivate: [rolGuard],
+        data: { roles: ['ADMIN', 'CONTADOR', 'AUDITOR', 'AUDITOR_INTERNO', 'AUDITOR_EXTERNO', 'LECTURA'] },
+        loadComponent: () => import('./features/sri/sri.component').then(m => m.SriComponent),
+      },
+      {
         path: 'formulario-104',
         canActivate: [rolGuard],
         data: { roles: ['ADMIN', 'CONTADOR', 'AUDITOR', 'AUDITOR_INTERNO', 'AUDITOR_EXTERNO', 'LECTURA'] },

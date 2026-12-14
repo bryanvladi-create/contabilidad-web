@@ -4,6 +4,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { NonNullableFormBuilder, ReactiveFormsModule, ValidatorFn, Validators } from '@angular/forms';
 import { AuthService } from '../../core/auth.service';
 import { etiquetaRol } from '../../core/roles.util';
+import { IntegracionesSriComponent } from '../sri/integraciones-sri.component';
 import { SegundoFactorComponent } from './segundo-factor.component';
 
 /** El servidor acepta hasta 72 bytes UTF-8 en la contraseña (límite de bcrypt): los caracteres con tilde o emoji ocupan más de uno. */
@@ -13,7 +14,7 @@ function maxBytesUtf8(max: number): ValidatorFn {
 
 @Component({
   selector: 'app-mi-perfil',
-  imports: [ReglasClaveComponent, ReactiveFormsModule, SegundoFactorComponent],
+  imports: [ReglasClaveComponent, ReactiveFormsModule, SegundoFactorComponent, IntegracionesSriComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="max-w-2xl space-y-6">
@@ -55,6 +56,11 @@ function maxBytesUtf8(max: number): ValidatorFn {
           </div>
         </div>
       </section>
+
+
+      @if (auth.esSuperadmin() && auth.usuario()?.empresaId) {
+        <app-integraciones-sri />
+      }
 
       <!-- ============================================================
            Cambiar contraseña

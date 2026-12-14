@@ -7,7 +7,7 @@ import {
   signal,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { interval } from 'rxjs';
 import { AuthService, EmpresaAcceso } from '../core/auth.service';
 import { ROLES_AUDITORIA } from '../core/permisos.util';
@@ -18,7 +18,6 @@ interface ItemLink {
   tipo: 'link';
   etiqueta: string;
   ruta: string;
-  listo: boolean;
   rolesPermitidos: Rol[];
   soloSuperadmin?: boolean;
   requiereEmpresa?: boolean;
@@ -30,8 +29,6 @@ interface ItemGrupo {
   tipo: 'grupo';
   etiqueta: string;
   items: ItemLink[];
-  rolesPermitidos: Rol[];
-  soloSuperadmin?: boolean;
   requiereEmpresa?: boolean;
 }
 
@@ -61,6 +58,7 @@ type ItemMenu = ItemLink | ItemGrupo;
         id="menu-principal"
         class="panel-lateral fixed inset-y-0 left-0 z-50 flex w-64 shrink-0 md:visible flex-col overflow-y-auto border-r border-slate-800 text-slate-200 motion-safe:transition-transform motion-safe:duration-200 md:static md:translate-x-0"
         [class.invisible]="!sidebarAbierto()"
+        [class.menu-contraido]="sidebarContraido()"
         [class.-translate-x-full]="!sidebarAbierto()"
         (keydown.escape)="cerrarSidebar(); abrirMenu.focus()"
         aria-label="Menú principal"
@@ -93,39 +91,43 @@ type ItemMenu = ItemLink | ItemGrupo;
           </button>
         </div>
 
-        <nav aria-label="Navegación de la aplicación" class="flex-1 space-y-3 px-3 py-4">
+        <nav aria-label="Navegación de la aplicación" class="flex-1 space-y-1 px-3 py-4">
           @for (item of menuFiltrado(); track item.etiqueta) {
             @if (item.tipo === 'link') {
-              @if (item.listo) {
-                <a
-                  [routerLink]="item.ruta"
-                  routerLinkActive="enlace-activo" ariaCurrentWhenActive="page"
-                  (click)="cerrarSidebar()"
-                  class="enlace-menu flex items-center gap-2 rounded-lg px-3 py-2 text-sm hover:bg-white/5"
-                >
-                  <svg class="size-4 shrink-0 text-sky-300" fill="none" stroke="currentColor" stroke-width="1.7" viewBox="0 0 24 24" aria-hidden="true">
-                    @if (item.ruta === '/panel-control') { <path d="M3 3h7v7H3zm11 0h7v7h-7zM3 14h7v7H3zm11 0h7v7h-7z" /> }
-                    @else { <path d="M6 3h12v18H6zM9 8h6M9 12h6m-6 4h4" /> }
-                  </svg>
-                  {{ item.etiqueta }}
-                </a>
-              } @else {
-                <span
-                  class="flex cursor-not-allowed items-center justify-between rounded-lg px-3 py-1.5 text-sm text-slate-500"
-                >
-                  {{ item.etiqueta }}
-                  <span class="text-[10px] uppercase tracking-wide">pronto</span>
-                </span>
-              }
+              <a
+                [routerLink]="item.ruta"
+                routerLinkActive="enlace-activo" ariaCurrentWhenActive="page"
+                (click)="cerrarSidebar()"
+                class="enlace-menu flex items-center gap-2 rounded-lg px-3 py-2 text-sm hover:bg-white/5"
+              >
+                <svg class="size-4 shrink-0 text-sky-300" fill="none" stroke="currentColor" stroke-width="1.7" viewBox="0 0 24 24" aria-hidden="true">
+                  @if (item.ruta === '/panel-control') { <path d="M3 3h7v7H3zm11 0h7v7h-7zM3 14h7v7H3zm11 0h7v7h-7z" /> }
+                  @else { <path d="M6 3h12v18H6zM9 8h6M9 12h6m-6 4h4" /> }
+                </svg>
+                {{ item.etiqueta }}
+              </a>
             } @else {
               <div>
                 <button
                   type="button"
                   (click)="toggleGrupo(item.etiqueta)"
                   [attr.aria-expanded]="!estaColapsado(item.etiqueta)"
-                  class="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-[0.13em] text-slate-400 hover:bg-white/5"
+                  class="flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2.5 text-left text-sm font-medium text-slate-200 hover:bg-white/5"
                 >
-                  <span>{{ item.etiqueta }}</span>
+                  <span class="flex items-center gap-2.5">
+                    <svg class="size-4 shrink-0 text-sky-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      @switch (item.etiqueta) {
+                        @case ('Contabilidad') { <path d="M5 4h14v16H5zM9 8h6m-6 4h6m-6 4h3" /> }
+                        @case ('Reportes') { <path d="M4 4v16h16M8 16v-5m5 5V7m5 9v-7" /> }
+                        @case ('Terceros') { <path d="M8 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6Zm-5 8v-1a5 5 0 0 1 10 0v1m3-13a3 3 0 0 1 0 6m1 2a4 4 0 0 1 4 4v1" /> }
+                        @case ('Bancos') { <path d="m3 8 9-5 9 5M4 10h16M6 10v7m6-7v7m6-7v7M3 20h18" /> }
+                        @case ('Nómina') { <path d="M3 7h18v12H3zM9 7V4h6v3M3 12h18m-10 0v2h2v-2" /> }
+                        @case ('SRI') { <path d="M12 3l8 3v5c0 5-3 8-8 10-5-2-8-5-8-10V6l8-3Zm-3 9 2 2 4-4" /> }
+                        @default { <path d="M4 5h16M4 12h16M4 19h16M8 3v4m8 3v4m-6 3v4" /> }
+                      }
+                    </svg>
+                    {{ item.etiqueta }}
+                  </span>
                   <svg
                     xmlns="http://www.w3.org/2000/svg"
                     class="h-3.5 w-3.5 shrink-0 text-slate-500 transition-transform duration-200"
@@ -145,23 +147,14 @@ type ItemMenu = ItemLink | ItemGrupo;
                 @if (!estaColapsado(item.etiqueta)) {
                   <div class="ml-3 space-y-0.5 border-l border-slate-700/70 pl-2">
                     @for (sub of item.items; track sub.ruta) {
-                      @if (sub.listo) {
-                        <a
-                          [routerLink]="sub.ruta"
-                          routerLinkActive="enlace-activo" ariaCurrentWhenActive="page"
-                          (click)="cerrarSidebar()"
-                          class="enlace-menu block rounded-lg px-3 py-2 text-sm text-slate-300 hover:bg-white/5"
-                        >
-                          {{ sub.etiqueta }}
-                        </a>
-                      } @else {
-                        <span
-                          class="flex cursor-not-allowed items-center justify-between rounded-lg px-3 py-1 text-sm text-slate-500"
-                        >
-                          {{ sub.etiqueta }}
-                          <span class="text-[10px] uppercase tracking-wide">pronto</span>
-                        </span>
-                      }
+                      <a
+                        [routerLink]="sub.ruta"
+                        routerLinkActive="enlace-activo" ariaCurrentWhenActive="page"
+                        (click)="cerrarSidebar()"
+                        class="enlace-menu block rounded-lg px-3 py-2 text-sm text-slate-300 hover:bg-white/5"
+                      >
+                        {{ sub.etiqueta }}
+                      </a>
                     }
                   </div>
                 }
@@ -177,7 +170,7 @@ type ItemMenu = ItemLink | ItemGrupo;
           class="flex h-16 shrink-0 items-center justify-between gap-2 border-b border-slate-200 bg-white px-3 sm:gap-4 sm:px-6"
         >
           <div class="flex min-w-0 flex-1 items-center gap-2 sm:gap-3">
-            <!-- Hamburguesa (solo móvil) -->
+            <!-- Controles independientes para menú móvil y de escritorio -->
             <button #abrirMenu
               type="button"
               (click)="toggleSidebar()"
@@ -192,6 +185,15 @@ type ItemMenu = ItemLink | ItemGrupo;
                   stroke-width="2"
                   d="M4 6h16M4 12h16M4 18h16"
                 />
+              </svg>
+            </button>
+
+            <button type="button" (click)="sidebarContraido.set(!sidebarContraido())"
+              aria-controls="menu-principal" [attr.aria-expanded]="!sidebarContraido()"
+              class="hidden shrink-0 rounded-lg p-2 text-slate-700 hover:bg-slate-100 md:block"
+              [attr.aria-label]="sidebarContraido() ? 'Mostrar menú lateral' : 'Contraer menú lateral'">
+              <svg class="size-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M3 5h18v14H3zM9 5v14" />
               </svg>
             </button>
 
@@ -278,6 +280,10 @@ type ItemMenu = ItemLink | ItemGrupo;
       background: radial-gradient(ellipse at top left, #18324c, transparent 16rem), #111b2d;
     }
 
+    @media (min-width: 48rem) {
+      .panel-lateral.menu-contraido { display: none; }
+    }
+
     .enlace-menu.enlace-activo {
       background-color: #203b57;
       box-shadow: inset 2px 0 #7dd3fc;
@@ -298,16 +304,12 @@ export class ShellComponent {
   readonly errorCambio = signal<string | null>(null);
   readonly mostrarPantalla = signal(true);
 
-  /** Estado del sidebar en móvil (< md). En desktop siempre está visible. */
   readonly sidebarAbierto = signal(false);
+  readonly sidebarContraido = signal(false);
 
   private readonly ahora = signal(Date.now());
 
-  /**
-   * Grupos colapsados por defecto. Agrega aquí las etiquetas de los grupos
-   * que quieras que arranquen cerrados (ej: 'Gestión', 'Reportes'...).
-   */
-  private readonly gruposColapsados = signal<Set<string>>(new Set(['Gestión']));
+  private readonly gruposColapsados = signal(new Set(['Reportes', 'Terceros', 'Bancos', 'Nómina', 'SRI', 'Gestión']));
 
   /** true si es superadmin y todavía no eligió/creó ninguna empresa. */
   readonly sinEmpresaActiva = computed(
@@ -322,257 +324,63 @@ export class ShellComponent {
     return Math.ceil(ms / 60_000);
   });
 
-  private readonly menuCompleto: ItemMenu[] = [
-    {
-      tipo: 'link',
-      etiqueta: 'Panel de control',
-      ruta: '/panel-control',
-      listo: true,
-      rolesPermitidos: [
-        'ADMIN',
-        'CONTADOR',
-        'AUDITOR',
-        'AUDITOR_INTERNO',
-        'AUDITOR_EXTERNO',
-        'LECTURA',
-      ],
-      requiereEmpresa: true,
-    },
-    {
-      tipo: 'grupo',
-      etiqueta: 'Contabilidad',
-      rolesPermitidos: [
-        'ADMIN',
-        'CONTADOR',
-        'AUDITOR',
-        'AUDITOR_INTERNO',
-        'AUDITOR_EXTERNO',
-        'LECTURA',
-      ],
-      requiereEmpresa: true,
-      items: [
-        {
-          tipo: 'link',
-          etiqueta: 'Plan de cuentas',
-          ruta: '/plan-cuentas',
-          listo: true,
-          rolesPermitidos: [
-            'ADMIN',
-            'CONTADOR',
-            'AUDITOR',
-            'AUDITOR_INTERNO',
-            'AUDITOR_EXTERNO',
-            'LECTURA',
-          ],
-        },
-        {
-          tipo: 'link',
-          etiqueta: 'Libro diario',
-          ruta: '/libro-diario',
-          listo: true,
-          rolesPermitidos: [
-            'ADMIN',
-            'CONTADOR',
-            'AUDITOR',
-            'AUDITOR_INTERNO',
-            'AUDITOR_EXTERNO',
-            'LECTURA',
-          ],
-        },
-        {
-          tipo: 'link',
-          etiqueta: 'Libro mayor',
-          ruta: '/libro-mayor',
-          listo: true,
-          rolesPermitidos: [
-            'ADMIN',
-            'CONTADOR',
-            'AUDITOR',
-            'AUDITOR_INTERNO',
-            'AUDITOR_EXTERNO',
-            'LECTURA',
-          ],
-        },
-        {
-          tipo: 'link',
-          etiqueta: 'Balance de comprobación',
-          ruta: '/balance-comprobacion',
-          listo: true,
-          rolesPermitidos: [
-            'ADMIN',
-            'CONTADOR',
-            'AUDITOR',
-            'AUDITOR_INTERNO',
-            'AUDITOR_EXTERNO',
-            'LECTURA',
-          ],
-        },
-        {
-          tipo: 'link',
-          etiqueta: 'Estados financieros',
-          ruta: '/estados-financieros',
-          listo: true,
-          rolesPermitidos: [
-            'ADMIN',
-            'CONTADOR',
-            'AUDITOR',
-            'AUDITOR_INTERNO',
-            'AUDITOR_EXTERNO',
-            'LECTURA',
-          ],
-        },
-        {
-          tipo: 'link',
-          etiqueta: 'Períodos contables',
-          ruta: '/periodos-contables',
-          listo: true,
-          rolesPermitidos: [
-            'ADMIN',
-            'CONTADOR',
-            'AUDITOR',
-            'AUDITOR_INTERNO',
-            'AUDITOR_EXTERNO',
-            'LECTURA',
-          ],
-        },
-        {
-          tipo: 'link',
-          etiqueta: 'Notas por período',
-          ruta: '/notas-periodo',
-          listo: true,
-          rolesPermitidos: [
-            'ADMIN',
-            'CONTADOR',
-            'AUDITOR',
-            'AUDITOR_INTERNO',
-            'AUDITOR_EXTERNO',
-            'LECTURA',
-          ],
-        },
-        {
-          tipo: 'link',
-          etiqueta: 'IVA / Formulario 104',
-          ruta: '/formulario-104',
-          listo: true,
-          rolesPermitidos: ['ADMIN', 'CONTADOR', 'AUDITOR', 'AUDITOR_INTERNO', 'AUDITOR_EXTERNO', 'LECTURA'],
-        },
-        {
-          tipo: 'link',
-          etiqueta: 'Retenciones',
-          ruta: '/retenciones',
-          listo: true,
-          rolesPermitidos: ['ADMIN', 'CONTADOR', 'AUDITOR', 'AUDITOR_INTERNO', 'AUDITOR_EXTERNO', 'LECTURA'],
-        },
-        {
-          tipo: 'link',
-          etiqueta: 'Rol de pagos',
-          ruta: '/rol-pagos',
-          listo: true,
-          rolesPermitidos: ['ADMIN', 'CONTADOR'],
-          permiteExtra: true,
-        },
-        {
-          tipo: 'link',
-          etiqueta: 'Conciliación bancaria',
-          ruta: '/conciliacion-bancaria',
-          listo: true,
-          rolesPermitidos: ['CONTADOR'],
-          permiteExtra: true,
-        },
-      ],
-    },
-    {
-      tipo: 'grupo',
-      etiqueta: 'Terceros',
-      rolesPermitidos: [
-        'ADMIN',
-        'CONTADOR',
-        'AUDITOR',
-        'AUDITOR_INTERNO',
-        'AUDITOR_EXTERNO',
-        'LECTURA',
-      ],
-      requiereEmpresa: true,
-      items: [
-        {
-          tipo: 'link',
-          etiqueta: 'Clientes',
-          ruta: '/clientes',
-          listo: true,
-          rolesPermitidos: [
-            'ADMIN',
-            'CONTADOR',
-            'AUDITOR',
-            'AUDITOR_INTERNO',
-            'AUDITOR_EXTERNO',
-            'LECTURA',
-          ],
-        },
-        {
-          tipo: 'link',
-          etiqueta: 'Proveedores',
-          ruta: '/proveedores',
-          listo: true,
-          rolesPermitidos: [
-            'ADMIN',
-            'CONTADOR',
-            'AUDITOR',
-            'AUDITOR_INTERNO',
-            'AUDITOR_EXTERNO',
-            'LECTURA',
-          ],
-        },
-      ],
-    },
-    {
-      tipo: 'grupo',
-      etiqueta: 'Gestión',
-      rolesPermitidos: ['ADMIN'],
-      items: [
-        {
-          tipo: 'link',
-          etiqueta: 'Usuarios',
-          ruta: '/usuarios',
-          listo: true,
-          rolesPermitidos: ['ADMIN'],
-          requiereEmpresa: true,
-        },
-        {
-          tipo: 'link',
-          etiqueta: 'Responsables de informes',
-          ruta: '/responsables-empresa',
-          listo: true,
-          rolesPermitidos: ['ADMIN'],
-          requiereEmpresa: true,
-        },
-        {
-          tipo: 'link',
-          etiqueta: 'Superadmins',
-          ruta: '/admin/superadmins',
-          listo: true,
-          rolesPermitidos: ['ADMIN'],
-          soloSuperadmin: true,
-        },
-        {
-          tipo: 'link',
-          etiqueta: 'Empresas',
-          ruta: '/admin/empresas',
-          listo: true,
-          rolesPermitidos: ['ADMIN'],
-          soloSuperadmin: true,
-        },
-      ],
-    },
-    {
-      tipo: 'link',
-      etiqueta: 'Auditoría',
-      ruta: '/auditoria',
-      listo: true,
-      rolesPermitidos: [...ROLES_AUDITORIA],
-      requiereEmpresa: true,
-    },
-
+  private readonly rolesContables: Rol[] = [
+    'ADMIN', 'CONTADOR', 'AUDITOR', 'AUDITOR_INTERNO', 'AUDITOR_EXTERNO', 'LECTURA',
   ];
+
+  private readonly menuCompleto: ItemMenu[] = [
+    this.enlace('Panel de control', '/panel-control', { requiereEmpresa: true }),
+    this.grupo('Contabilidad', [
+      this.enlace('Plan de cuentas', '/plan-cuentas'),
+      this.enlace('Libro diario', '/libro-diario'),
+      this.enlace('Libro mayor', '/libro-mayor'),
+      this.enlace('Períodos contables', '/periodos-contables'),
+    ]),
+    this.grupo('Reportes', [
+      this.enlace('Balance de comprobación', '/balance-comprobacion'),
+      this.enlace('Estados financieros', '/estados-financieros'),
+      this.enlace('Notas por período', '/notas-periodo'),
+    ]),
+    this.grupo('Terceros', [
+      this.enlace('Clientes', '/clientes'),
+      this.enlace('Proveedores', '/proveedores'),
+    ]),
+    this.grupo('Bancos', [
+      this.enlace('Conciliación bancaria', '/conciliacion-bancaria', {
+        rolesPermitidos: ['CONTADOR'], permiteExtra: true,
+      }),
+    ]),
+    this.grupo('Nómina', [
+      this.enlace('Rol de pagos', '/rol-pagos', {
+        rolesPermitidos: ['ADMIN', 'CONTADOR'], permiteExtra: true,
+      }),
+    ]),
+    this.grupo('SRI', [
+      this.enlace('Centro SRI', '/sri'),
+      this.enlace('IVA / Formulario 104', '/formulario-104'),
+      this.enlace('Retenciones', '/retenciones'),
+    ]),
+    this.enlace('Auditoría', '/auditoria', {
+      rolesPermitidos: [...ROLES_AUDITORIA], requiereEmpresa: true,
+    }),
+    this.grupo('Gestión', [
+      this.enlace('Empresas', '/admin/empresas', { soloSuperadmin: true }),
+      this.enlace('Usuarios', '/usuarios', { rolesPermitidos: ['ADMIN'], requiereEmpresa: true }),
+      this.enlace('Responsables de informes', '/responsables-empresa', {
+        rolesPermitidos: ['ADMIN'], requiereEmpresa: true,
+      }),
+      this.enlace('Superadmins', '/admin/superadmins', { soloSuperadmin: true }),
+    ], false),
+  ];
+
+  private enlace(etiqueta: string, ruta: string, acceso: Partial<Pick<ItemLink,
+    'rolesPermitidos' | 'requiereEmpresa' | 'soloSuperadmin' | 'permiteExtra'>> = {}): ItemLink {
+    return { tipo: 'link', etiqueta, ruta, rolesPermitidos: this.rolesContables, ...acceso };
+  }
+
+  private grupo(etiqueta: string, items: ItemLink[], requiereEmpresa = true): ItemGrupo {
+    return { tipo: 'grupo', etiqueta, items, requiereEmpresa };
+  }
 
   readonly menuFiltrado = computed<ItemMenu[]>(() => {
     const usuario = this.auth.usuario();
@@ -609,6 +417,11 @@ export class ShellComponent {
   private readonly cdr = inject(ChangeDetectorRef);
 
   constructor() {
+    this.abrirGrupoActivo(this.router.url);
+    this.router.events.pipe(takeUntilDestroyed()).subscribe(evento => {
+      if (evento instanceof NavigationEnd) this.abrirGrupoActivo(evento.urlAfterRedirects);
+    });
+
     this.auth.empresaCambiando$.pipe(takeUntilDestroyed()).subscribe(() => {
       this.mostrarPantalla.set(false);
       this.cdr.detectChanges();
@@ -626,6 +439,13 @@ export class ShellComponent {
 
   cerrarSidebar(): void {
     if (this.sidebarAbierto()) this.sidebarAbierto.set(false);
+  }
+
+  private abrirGrupoActivo(url: string): void {
+    const ruta = url.split(/[?#]/)[0];
+    const grupo = this.menuCompleto.find(item =>
+      item.tipo === 'grupo' && item.items.some(sub => ruta === sub.ruta || ruta.startsWith(sub.ruta + '/')));
+    if (grupo && this.estaColapsado(grupo.etiqueta)) this.toggleGrupo(grupo.etiqueta);
   }
 
   toggleGrupo(etiqueta: string): void {

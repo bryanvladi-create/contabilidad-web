@@ -33,8 +33,13 @@ function planas(f: ReturnType<typeof montar>): string[] {
   return f.componentInstance.menuFiltrado().flatMap((i) => (i.tipo === 'link' ? [i.etiqueta] : i.items.map((s) => s.etiqueta)));
 }
 
-const CONTABILIDAD = ['Plan de cuentas', 'Libro diario', 'Libro mayor', 'Balance de comprobación', 'Estados financieros', 'Períodos contables', 'Notas por período', 'IVA / Formulario 104', 'Retenciones'];
+const CONTABILIDAD = 'Contabilidad[Plan de cuentas, Libro diario, Libro mayor, Períodos contables]';
+const REPORTES = 'Reportes[Balance de comprobación, Estados financieros, Notas por período]';
 const TERCEROS = 'Terceros[Clientes, Proveedores]';
+const SRI = 'SRI[Centro SRI, IVA / Formulario 104, Retenciones]';
+const BANCOS = 'Bancos[Conciliación bancaria]';
+const NOMINA = 'Nómina[Rol de pagos]';
+const BASE = ['Panel de control', CONTABILIDAD, REPORTES, TERCEROS];
 const vigente = () => ({ vigente: true, expiraEn: new Date(Date.now() + 30 * 60_000).toISOString() });
 const vencido = () => ({ vigente: true, expiraEn: new Date(Date.now() - 60_000).toISOString() });
 
@@ -44,25 +49,23 @@ describe('Menú lateral — filtrado por rol, permiso temporal y empresa', () =>
 
   it('CONTADOR: contabilidad completa con conciliación y terceros; sin gestión ni auditoría', () => {
     expect(etiquetas(montar({ rol: 'CONTADOR' }))).toEqual([
-      'Panel de control', `Contabilidad[${[...CONTABILIDAD, 'Conciliación bancaria'].join(', ')}]`, TERCEROS,
+      ...BASE, BANCOS, NOMINA, SRI,
     ]);
   });
 
   it('ADMIN: sin conciliación; con gestión de la empresa y auditoría', () => {
     expect(etiquetas(montar({ rol: 'ADMIN' }))).toEqual([
-      'Panel de control', `Contabilidad[${CONTABILIDAD.join(', ')}]`, TERCEROS, 'Gestión[Usuarios, Responsables de informes]', 'Auditoría',
+      ...BASE, NOMINA, SRI, 'Auditoría', 'Gestión[Usuarios, Responsables de informes]',
     ]);
   });
 
   it.each([['AUDITOR'], ['AUDITOR_INTERNO'], ['AUDITOR_EXTERNO']])('%s: consulta y auditoría; sin conciliación ni gestión', (rol) => {
-    expect(etiquetas(montar({ rol }))).toEqual(['Panel de control', `Contabilidad[${CONTABILIDAD.join(', ')}]`, TERCEROS, 'Auditoría']);
+    expect(etiquetas(montar({ rol }))).toEqual([...BASE, SRI, 'Auditoría']);
   });
 
   it('LECTURA: ve todas las pantallas de consulta y ninguna opción de gestión o auditoría', () => {
     expect(etiquetas(montar({ rol: 'LECTURA' }))).toEqual([
-      'Panel de control',
-      `Contabilidad[${CONTABILIDAD.join(', ')}]`,
-      TERCEROS,
+      ...BASE, SRI,
     ]);
   });
 
@@ -108,13 +111,13 @@ describe('Menú lateral — filtrado por rol, permiso temporal y empresa', () =>
   describe('SUPERADMIN', () => {
     it('con empresa: ve todo, incluidas la administración global, la auditoría y la conciliación', () => {
       expect(etiquetas(montar({ rol: null, superadmin: true }))).toEqual([
-        'Panel de control', `Contabilidad[${[...CONTABILIDAD, 'Conciliación bancaria'].join(', ')}]`, TERCEROS,
-        'Gestión[Usuarios, Responsables de informes, Superadmins, Empresas]', 'Auditoría',
+        ...BASE, BANCOS, NOMINA, SRI,
+        'Auditoría', 'Gestión[Empresas, Usuarios, Responsables de informes, Superadmins]',
       ]);
     });
 
     it('sin empresa: solo la administración global (Superadmins y Empresas)', () => {
-      expect(etiquetas(montar({ rol: null, superadmin: true, empresaId: null }))).toEqual(['Gestión[Superadmins, Empresas]']);
+      expect(etiquetas(montar({ rol: null, superadmin: true, empresaId: null }))).toEqual(['Gestión[Empresas, Superadmins]']);
     });
   });
 
