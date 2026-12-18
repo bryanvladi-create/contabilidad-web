@@ -4,11 +4,12 @@ import { RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth.service';
 import { RelojService } from '../../core/reloj.service';
 import { puedeAccederPorRol } from '../../core/rol.guard';
+import { ComprobantesPruebaComponent } from './comprobantes-prueba.component';
 import { ESCENARIOS, EscenarioSri, EstadoSri, SriService } from './sri.service';
 
 @Component({
   selector: 'app-sri',
-  imports: [RouterLink],
+  imports: [RouterLink, ComprobantesPruebaComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="max-w-5xl space-y-6">
@@ -74,6 +75,12 @@ import { ESCENARIOS, EscenarioSri, EstadoSri, SriService } from './sri.service';
           </div>
         }
       </section>
+
+      @if (estado()?.simuladorHabilitado && puedeSimular()) {
+        @for (empresa of [auth.usuario()?.empresaId]; track empresa) {
+          <app-comprobantes-prueba />
+        }
+      }
     </div>
   `,
 })

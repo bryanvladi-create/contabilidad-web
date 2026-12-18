@@ -14,6 +14,18 @@ export const ESCENARIOS = [
 ] as const;
 export type EscenarioSri = typeof ESCENARIOS[number]['valor'];
 
+export interface ComprobantePrueba {
+  id: string;
+  tipo: 'FACTURA' | 'NOTA_CREDITO';
+  documento: string;
+  facturaOriginal: string | null;
+  total: string;
+  asiento: string;
+  fecha: string;
+  estado: EscenarioSri | 'SIN_PROCESAR';
+  puedeProcesar: boolean;
+}
+
 interface ResultadoSri {
   ambiente: 'SIMULACION';
   resultado: EscenarioSri;
@@ -31,6 +43,14 @@ export class SriService {
 
   configurar(simuladorHabilitado: boolean) {
     return this.http.patch<EstadoSri>(this.url + '/configuracion', { simuladorHabilitado });
+  }
+
+  comprobantesPrueba() {
+    return this.http.get<ComprobantePrueba[]>(this.url + '/comprobantes-prueba');
+  }
+
+  procesarComprobantePrueba(tipo: ComprobantePrueba['tipo'], documentoId: string, escenario: EscenarioSri) {
+    return this.http.post(this.url + '/comprobantes-prueba', { tipo, documentoId, escenario });
   }
 
   simular(escenario: EscenarioSri) {
