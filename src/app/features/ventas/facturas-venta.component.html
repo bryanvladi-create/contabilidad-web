@@ -257,6 +257,9 @@
               <p>Retención {{ r.numero }} · {{ r.fecha | date:'dd/MM/yyyy':'UTC' }} · {{ r.importe | currency:'USD':'code' }} · Asiento #{{ r.numeroAsiento }}</p>
             }
             <app-historial-abonos [abonos]="f.cobros" titulo="Cobros" etiquetaImporte="Cobrado en este abono" />
+            @if (firmaXml() && f.ambiente === 1) {
+              <app-xml-firmado-prueba operacion="ventas" [documentoId]="f.id" [nombre]="'factura-prueba-' + f.numero" />
+            }
             <a routerLink="/libro-diario" class="text-sky-800 underline">Ir al Libro Diario</a>
           </div>
         </details>

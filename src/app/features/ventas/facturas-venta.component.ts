@@ -1,3 +1,5 @@
+import { SriService } from '../sri/sri.service';
+import { XmlFirmadoPruebaComponent } from '../operaciones/xml-firmado-prueba.component';
 import { AbonoFactura, HistorialAbonosComponent } from '../operaciones/historial-abonos.component';
 import { FormaPago, FormasPagoService } from '../formas-pago/formas-pago.service';
 import { InventarioService, Producto } from '../inventario/inventario.service';
@@ -55,12 +57,13 @@ const nuevo = () => ({ clienteId: '', numero: '', ambiente: 2, autorizacion: '',
 
 @Component({
   selector: 'app-facturas-venta',
-  imports: [CurrencyPipe, DatePipe, FormsModule, RouterLink, HistorialAbonosComponent],
+  imports: [XmlFirmadoPruebaComponent, CurrencyPipe, DatePipe, FormsModule, RouterLink, HistorialAbonosComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './facturas-venta.component.html',
   styleUrl: '../compras/facturas-compra.component.css',
 })
 export class FacturasVentaComponent {
+  private readonly sri = inject(SriService);
   private readonly http = inject(HttpClient);
   private readonly formasApi = inject(FormasPagoService);
   private readonly inventarioApi = inject(InventarioService);
@@ -73,6 +76,7 @@ export class FacturasVentaComponent {
   private version = 0;
   private readonly url = API_URL + '/ventas';
 
+  readonly firmaXml = signal(false);
   readonly puedeRegistrar = computed(() => puedeEditar(this.auth.usuario(), 'asientos.crear', this.reloj.ahora()));
   readonly facturas = signal<Factura[]>([]);
   readonly clientes = signal<Cliente[]>([]);
@@ -111,6 +115,7 @@ export class FacturasVentaComponent {
   constructor() {
     merge(of(undefined), this.recarga, this.auth.empresaCambiando$).pipe(
       switchMap(() => {
+        this.firmaXml.set(false);
         this.cerrar();
         this.mensaje.set('');
         this.facturas.set([]);
@@ -121,6 +126,9 @@ export class FacturasVentaComponent {
         this.errorCarga.set('');
         this.cargando.set(true);
         return timer(0).pipe(switchMap(() => forkJoin({
+          firmaXml: this.puedeRegistrar() ? this.sri.estadoFirmaXml().pipe(
+            catchError(() => of(null)),
+          ) : of(null),
           facturas: this.http.get<Factura[]>(this.url),
           clientes: this.puedeRegistrar() ? this.clientesApi.listar() : of([] as Cliente[]),
           formas: this.puedeRegistrar() ? this.formasApi.listar() : of([] as FormaPago[]),
@@ -135,6 +143,7 @@ export class FacturasVentaComponent {
     ).subscribe(datos => {
       this.cargando.set(false);
       if (!datos) return;
+      this.firmaXml.set(datos.firmaXml?.disponible === true && datos.firmaXml.habilitado);
       this.facturas.set(datos.facturas);
       this.clientes.set(datos.clientes.filter(p => p.activo));
       this.cuentas.set(datos.cuentas.filter(c => c.activo && c.aceptaMovimiento));
