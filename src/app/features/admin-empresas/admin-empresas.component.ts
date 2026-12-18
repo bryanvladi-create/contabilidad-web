@@ -16,18 +16,18 @@ import { AdminEmpresasService, EmpresaAdmin } from './admin-empresas.service';
            ============================================================ -->
       <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
         <div>
-          <h1 class="text-xl font-semibold text-slate-900 sm:text-2xl">
-            Administración de empresas
+          <h1 class="text-2xl font-semibold tracking-tight text-slate-900 sm:text-3xl">
+            Empresas
           </h1>
           <p class="mt-1 text-sm text-slate-500">
-            Todas las empresas cliente registradas en el sistema.
+            Busca, abre o edita las empresas registradas.
           </p>
         </div>
         <a
           routerLink="/empresas/nueva"
-          class="w-full rounded-lg bg-slate-900 px-4 py-2 text-center text-sm font-medium text-white hover:bg-slate-800 sm:w-auto"
+          class="w-full rounded-lg bg-[#163a5f] px-4 py-2 text-center text-sm font-semibold text-white hover:bg-[#1d4c75] sm:w-auto"
         >
-          + Nueva empresa cliente
+          + Nueva empresa
         </a>
       </div>
 
@@ -45,18 +45,18 @@ import { AdminEmpresasService, EmpresaAdmin } from './admin-empresas.service';
         class="grid grid-cols-1 gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:grid-cols-2 md:grid-cols-3"
       >
         <div class="sm:col-span-2">
-          <label class="mb-1 block text-xs font-medium text-slate-600">Buscar</label>
+          <label for="buscar-empresa" class="mb-1 block text-xs font-medium text-slate-600">Buscar empresa</label>
           <input
-            type="text"
+            type="search" id="buscar-empresa"
             [ngModel]="filtroTexto()"
             (ngModelChange)="filtroTexto.set($event)"
-            placeholder="RUC, razón social, ciudad…"
+            placeholder="RUC, razón social o nombre comercial"
             class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
           />
         </div>
         <div class="sm:col-span-2 md:col-span-1">
-          <label class="mb-1 block text-xs font-medium text-slate-600">Estado</label>
-          <select
+          <label for="estado-empresa" class="mb-1 block text-xs font-medium text-slate-600">Estado</label>
+          <select id="estado-empresa"
             [ngModel]="filtroActivo()"
             (ngModelChange)="filtroActivo.set($event)"
             class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
@@ -67,6 +67,12 @@ import { AdminEmpresasService, EmpresaAdmin } from './admin-empresas.service';
           </select>
         </div>
       </div>
+
+      @if (!cargando() && empresas().length) {
+        <p class="text-sm text-slate-600" aria-live="polite">
+          {{ empresasFiltradas().length }} de {{ empresas().length }} empresas
+        </p>
+      }
 
       <!-- ============================================================
            Vista desktop: tabla (≥ lg)
@@ -88,8 +94,16 @@ import { AdminEmpresasService, EmpresaAdmin } from './admin-empresas.service';
           <table class="w-full text-left text-sm">
             <thead class="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
               <tr>
-                <th class="px-4 py-3">Razón social</th>
-                <th class="px-4 py-3">RUC</th>
+                <th class="px-4 py-3" [attr.aria-sort]="ariaOrden('razonSocial')">
+                  <button type="button" (click)="ordenar('razonSocial')" class="hover:underline">
+                    Razón social <span aria-hidden="true">{{ indicadorOrden('razonSocial') }}</span>
+                  </button>
+                </th>
+                <th class="px-4 py-3" [attr.aria-sort]="ariaOrden('ruc')">
+                  <button type="button" (click)="ordenar('ruc')" class="hover:underline">
+                    RUC <span aria-hidden="true">{{ indicadorOrden('ruc') }}</span>
+                  </button>
+                </th>
                 <th class="px-4 py-3">Tipo</th>
                 <th class="px-4 py-3">Ciudad</th>
                 <th class="px-4 py-3 text-right">Usuarios</th>
@@ -100,7 +114,12 @@ import { AdminEmpresasService, EmpresaAdmin } from './admin-empresas.service';
             <tbody>
               @for (e of empresasFiltradas(); track e.id) {
                 <tr class="border-t border-slate-100">
-                  <td class="px-4 py-2 font-medium text-slate-800">{{ e.razonSocial }}</td>
+                  <td class="px-4 py-2 font-medium text-slate-800">
+                    {{ e.razonSocial }}
+                    @if (e.nombreComercial) {
+                      <span class="block text-xs font-normal text-slate-600">{{ e.nombreComercial }}</span>
+                    }
+                  </td>
                   <td class="px-4 py-2 font-mono text-xs text-slate-600">{{ e.ruc }}</td>
                   <td class="px-4 py-2 text-xs text-slate-600">{{ e.tipoCompania ?? '—' }}</td>
                   <td class="px-4 py-2 text-xs text-slate-600">
@@ -250,12 +269,30 @@ export class AdminEmpresasComponent {
 
   readonly filtroTexto = signal('');
   readonly filtroActivo = signal('');
+  readonly orden = signal<{ campo: 'razonSocial' | 'ruc'; ascendente: boolean } | null>(null);
+  private readonly comparador = new Intl.Collator('es-EC', { sensitivity: 'base' });
+
+  ordenar(campo: 'razonSocial' | 'ruc'): void {
+    this.orden.update(actual => ({ campo, ascendente: actual?.campo !== campo || !actual.ascendente }));
+  }
+
+  ariaOrden(campo: 'razonSocial' | 'ruc'): 'ascending' | 'descending' | null {
+    const orden = this.orden();
+    if (orden?.campo !== campo) return null;
+    return orden.ascendente ? 'ascending' : 'descending';
+  }
+
+  indicadorOrden(campo: 'razonSocial' | 'ruc'): string {
+    const orden = this.ariaOrden(campo);
+    if (!orden) return '↕';
+    return orden === 'ascending' ? '↑' : '↓';
+  }
 
   readonly empresasFiltradas = computed(() => {
     const q = this.filtroTexto().trim().toLowerCase();
     const activoFiltro = this.filtroActivo();
 
-    return this.empresas().filter((e) => {
+    const empresas = this.empresas().filter((e) => {
       if (activoFiltro === 'true' && !e.activo) return false;
       if (activoFiltro === 'false' && e.activo) return false;
       if (q) {
@@ -267,6 +304,10 @@ export class AdminEmpresasComponent {
       }
       return true;
     });
+    const orden = this.orden();
+    if (!orden) return empresas;
+    const direccion = orden.ascendente ? 1 : -1;
+    return empresas.sort((a, b) => direccion * this.comparador.compare(a[orden.campo], b[orden.campo]));
   });
 
   constructor() {

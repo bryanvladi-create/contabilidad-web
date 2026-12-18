@@ -32,6 +32,70 @@ export const routes: Routes = [
           import('./features/asientos/asientos.component').then((m) => m.AsientosComponent),
       },
       {
+        path: 'compras',
+        canActivate: [rolGuard],
+        data: { roles: ['ADMIN', 'CONTADOR', 'AUDITOR', 'AUDITOR_INTERNO', 'AUDITOR_EXTERNO', 'LECTURA'] },
+        loadComponent: () => import('./features/compras/compras.component').then(m => m.ComprasComponent),
+      },
+      {
+        path: 'ventas',
+        canActivate: [rolGuard],
+        data: { roles: ['ADMIN', 'CONTADOR', 'AUDITOR', 'AUDITOR_INTERNO', 'AUDITOR_EXTERNO', 'LECTURA'] },
+        loadComponent: () => import('./features/ventas/ventas.component').then(m => m.VentasComponent),
+      },
+      {
+        path: 'devoluciones',
+        canActivate: [rolGuard],
+        data: { roles: ['ADMIN', 'CONTADOR', 'AUDITOR', 'AUDITOR_INTERNO', 'AUDITOR_EXTERNO', 'LECTURA'] },
+        loadComponent: () => import('./features/devoluciones/devoluciones.component').then(m => m.DevolucionesComponent),
+      },
+      {
+        path: 'inventario/productos',
+        canActivate: [rolGuard],
+        data: { roles: ['ADMIN', 'CONTADOR', 'AUDITOR', 'AUDITOR_INTERNO', 'AUDITOR_EXTERNO', 'LECTURA'], vista: 'productos' },
+        loadComponent: () => import('./features/inventario/inventario.component').then(m => m.InventarioComponent),
+      },
+      {
+        path: 'inventario/kardex',
+        canActivate: [rolGuard],
+        data: { roles: ['ADMIN', 'CONTADOR', 'AUDITOR', 'AUDITOR_INTERNO', 'AUDITOR_EXTERNO', 'LECTURA'], vista: 'kardex' },
+        loadComponent: () => import('./features/inventario/inventario.component').then(m => m.InventarioComponent),
+      },
+      {
+        path: 'inventario/contabilizacion',
+        canActivate: [rolGuard],
+        data: { roles: ['ADMIN', 'CONTADOR', 'AUDITOR', 'AUDITOR_INTERNO', 'AUDITOR_EXTERNO', 'LECTURA'] },
+        loadComponent: () => import('./features/inventario/contabilizacion.component').then(m => m.ContabilizacionComponent),
+      },
+      {
+        path: 'reportes/compras',
+        canActivate: [rolGuard],
+        data: { roles: ['ADMIN', 'CONTADOR', 'AUDITOR', 'AUDITOR_INTERNO', 'AUDITOR_EXTERNO', 'LECTURA'], vista: 'compras' },
+        loadComponent: () => import('./features/reportes-operativos/reportes-operativos.component').then(m => m.ReportesOperativosComponent),
+      },
+      {
+        path: 'reportes/ventas',
+        canActivate: [rolGuard],
+        data: { roles: ['ADMIN', 'CONTADOR', 'AUDITOR', 'AUDITOR_INTERNO', 'AUDITOR_EXTERNO', 'LECTURA'], vista: 'ventas' },
+        loadComponent: () => import('./features/reportes-operativos/reportes-operativos.component').then(m => m.ReportesOperativosComponent),
+      },
+      {
+        path: 'reportes/antiguedad',
+        canActivate: [rolGuard],
+        data: { roles: ['ADMIN', 'CONTADOR', 'AUDITOR', 'AUDITOR_INTERNO', 'AUDITOR_EXTERNO', 'LECTURA'], vista: 'antiguedad' },
+        loadComponent: () => import('./features/reportes-operativos/reportes-operativos.component').then(m => m.ReportesOperativosComponent),
+      },
+      {
+        path: 'configuracion/formas-pago',
+        canActivate: [rolGuard],
+        data: { roles: ['ADMIN', 'CONTADOR', 'AUDITOR', 'AUDITOR_INTERNO', 'AUDITOR_EXTERNO', 'LECTURA'] },
+        loadComponent: () => import('./features/formas-pago/formas-pago.component').then(m => m.FormasPagoComponent),
+      },
+      {
+        path: 'ayuda',
+        loadComponent: () => import('./features/ayuda/ayuda.component').then(m => m.AyudaComponent),
+      },
+      {
         path: 'estados-financieros',
         loadComponent: () =>
           import('./features/reportes/reportes.component').then((m) => m.ReportesComponent),
@@ -74,11 +138,30 @@ export const routes: Routes = [
           import('./features/periodos/periodos.component').then((m) => m.PeriodosComponent),
       },
       {
+        path: 'activos-fijos',
+        canActivate: [rolGuard],
+        data: { roles: ['ADMIN', 'CONTADOR', 'AUDITOR', 'AUDITOR_INTERNO', 'AUDITOR_EXTERNO', 'LECTURA'] },
+        loadComponent: () => import('./features/activos-fijos/activos-fijos.component').then(m => m.ActivosFijosComponent),
+      },
+      {
         path: 'notas-periodo',
         loadComponent: () =>
           import('./features/notas-periodo/notas-periodo.component').then(
             (m) => m.NotasPeriodoComponent,
           ),
+      },
+      {
+        path: 'sri',
+        canActivate: [rolGuard],
+        data: { roles: ['ADMIN', 'CONTADOR', 'AUDITOR', 'AUDITOR_INTERNO', 'AUDITOR_EXTERNO', 'LECTURA'] },
+        loadComponent: () => import('./features/sri/sri.component').then(m => m.SriComponent),
+      },
+      {
+        path: 'formulario-103',
+        canActivate: [rolGuard],
+        data: { roles: ['ADMIN', 'CONTADOR', 'AUDITOR', 'AUDITOR_INTERNO', 'AUDITOR_EXTERNO', 'LECTURA'] },
+        loadComponent: () =>
+          import('./features/formulario-103/formulario-103.component').then(m => m.Formulario103Component),
       },
       {
         path: 'formulario-104',

@@ -1,0 +1,285 @@
+<div class="space-y-4">
+  @if (mensaje()) { <p role="status" class="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-900">{{ mensaje() }}</p> }
+  @if (error() && !editor()) { <p role="alert" class="rounded-lg bg-red-50 p-3 text-sm text-red-800">{{ error() }}</p> }
+  @if (cargando()) { <p role="status" class="text-sm text-slate-600">Cargando facturas…</p> }
+  @else if (errorCarga()) {
+    <p role="alert" class="rounded-lg bg-red-50 p-3 text-sm text-red-800">{{ errorCarga() }}
+      <button type="button" (click)="actualizar()" class="ml-2 underline">Reintentar</button>
+    </p>
+  } @else {
+    @if (puedeRegistrar() && !editor() && !pagando() && !aplicandoRetencion()) {
+      <div class="flex justify-end">
+        <button type="button" class="accion accion-principal" (click)="abrir()">Nueva factura</button>
+      </div>
+    }
+
+    @if (editor()) {
+      <form #formulario="ngForm" (ngSubmit)="guardar()" class="space-y-4 rounded-xl border border-slate-200 bg-white p-4">
+        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-4">
+          <h2 class="text-lg font-semibold text-slate-900">Nueva factura de compra</h2>
+          <input #selectorXml type="file" accept=".xml,application/xml,text/xml" hidden
+                 [disabled]="guardando() || leyendoXml()" (change)="importar($event)" />
+          <button type="button" class="accion accion-secundaria" [disabled]="guardando() || leyendoXml()"
+                  (click)="selectorXml.click()">
+            {{ leyendoXml() ? 'Leyendo XML…' : xml() ? 'Cambiar XML' : 'Importar XML' }}
+          </button>
+        </div>
+        @if (error()) {
+          <p role="alert" class="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">{{ error() }}</p>
+        }
+        @if (xml(); as importada) {
+          <div role="status" class="rounded-lg border border-sky-200 bg-sky-50 p-3 text-sm text-sky-950">
+            <p class="font-semibold">XML cargado · Factura {{ importada.numero }}</p>
+            <p class="mt-0.5 break-all">{{ archivoXml() }}</p>
+          </div>
+        }
+        <fieldset [disabled]="guardando() || leyendoXml()" class="campos-factura grid gap-4 sm:grid-cols-2 lg:grid-cols-12">
+          <label class="grid gap-1 text-sm lg:col-span-4">Proveedor
+            <select name="proveedor" [(ngModel)]="factura.proveedorId" required [disabled]="!!xml()" class="rounded-lg border border-slate-300 bg-white p-2">
+              <option value="">Selecciona un proveedor</option>
+              @for (p of proveedores(); track p.id) { <option [value]="p.id">{{ p.razonSocial }} · {{ p.identificacion }}</option> }
+            </select>
+          </label>
+          <label class="grid gap-1 text-sm lg:col-span-3">Número de factura
+            <input name="numero" [(ngModel)]="factura.numero" required [readonly]="!!xml()" pattern="[0-9]{3}-[0-9]{3}-[0-9]{9}" placeholder="001-001-000000001" class="rounded-lg border border-slate-300 p-2" />
+          </label>
+          <label class="grid gap-1 text-sm lg:col-span-2">Ambiente
+            <select name="ambiente" [(ngModel)]="factura.ambiente" [disabled]="!!xml()" class="rounded-lg border border-slate-300 bg-white p-2">
+              <option [ngValue]="2">Producción</option><option [ngValue]="1">Pruebas</option>
+            </select>
+          </label>
+          <label class="grid gap-1 text-sm lg:col-span-3">Emisión
+            <input type="date" name="fecha" [(ngModel)]="factura.fecha" required [readonly]="!!xml()" class="rounded-lg border border-slate-300 p-2" />
+          </label>
+          <label class="grid gap-1 text-sm lg:col-span-3">Vencimiento
+            <input type="date" name="vencimiento" [(ngModel)]="factura.vencimiento" [min]="factura.fecha" class="rounded-lg border border-slate-300 p-2" />
+          </label>
+          <label class="grid gap-1 text-sm lg:col-span-9">Autorización
+            <input name="autorizacion" [(ngModel)]="factura.autorizacion" [readonly]="!!xml()" pattern="[0-9]{10,49}" class="rounded-lg border border-slate-300 p-2" />
+          </label>
+          <label class="grid gap-1 text-sm sm:col-span-2 lg:col-span-12">Descripción de la compra
+            <input name="descripcion" [(ngModel)]="factura.descripcion" maxlength="300" required class="rounded-lg border border-slate-300 p-2" />
+          </label>
+        </fieldset>
+
+        <fieldset [disabled]="guardando() || leyendoXml()" class="campos-factura grid gap-4 rounded-xl border border-slate-200 bg-slate-50/60 p-3 md:grid-cols-3">
+          <legend class="px-1 font-semibold text-slate-900">Cuentas contables</legend>
+          <label class="grid content-start gap-1 text-sm">Cuenta de compra
+            <select name="cuentaCompra" [(ngModel)]="factura.cuentaCompraId" required class="rounded-lg border border-slate-300 bg-white p-2">
+              <option value="">Selecciona una cuenta</option>
+              @for (c of cuentasCompra(); track c.id) { <option [value]="c.id">{{ c.codigo }} · {{ c.nombre }}</option> }
+            </select>
+          </label>
+          <label class="grid content-start gap-1 text-sm">Cuenta por pagar
+            <select name="cuentaCxP" [(ngModel)]="factura.cuentaCxPId" required class="rounded-lg border border-slate-300 bg-white p-2">
+              <option value="">Selecciona una cuenta</option>
+              @for (c of cuentasCxP(); track c.id) { <option [value]="c.id">{{ c.codigo }} · {{ c.nombre }}</option> }
+            </select>
+          </label>
+          @if (iva > 0) {
+            <label class="grid content-start gap-1 text-sm">Cuenta de IVA compras
+              <select name="cuentaIva" [(ngModel)]="factura.cuentaIvaId" required
+                      [attr.aria-describedby]="factura.cuentaIvaId ? null : 'compra-iva-ayuda'"
+                      [class.campo-pendiente]="!factura.cuentaIvaId" class="rounded-lg border border-slate-300 bg-white p-2">
+                <option value="">Selecciona una cuenta</option>
+                @for (c of cuentasIva(); track c.id) { <option [value]="c.id">{{ c.codigo }} · {{ c.nombre }}</option> }
+              </select>
+              @if (!factura.cuentaIvaId) {
+                <small id="compra-iva-ayuda" class="text-xs text-amber-900">
+                  @if (cuentasIva().length) {
+                    Selecciona la cuenta que recibirá {{ iva | currency:'USD':'code':'1.2-2' }} de IVA.
+                  } @else {
+                    Falta una cuenta activa de IVA compras. Configúrala en Contabilidad → Plan de cuentas y vuelve a abrir Compras.
+                  }
+                </small>
+              }
+            </label>
+          }
+        </fieldset>
+
+        <fieldset [disabled]="guardando() || leyendoXml()" class="campos-factura space-y-2">
+          <legend class="font-semibold text-slate-900">Detalle de la factura</legend>
+          @if (productos().length) {
+            <p class="text-sm text-slate-600">Selecciona un producto del catálogo en cada línea que deba generar un movimiento en el kardex.</p>
+          }
+          @for (linea of factura.lineas; track linea; let i = $index) {
+            <div class="grid items-end gap-2 rounded-lg bg-slate-50 p-2 sm:grid-cols-5">
+              @if (productos().length) {
+                <label class="grid gap-1 text-sm sm:col-span-5">Producto del catálogo {{ i + 1 }}
+                  <select [name]="'producto' + i" [(ngModel)]="linea.productoId" class="rounded-lg border border-slate-300 bg-white p-2">
+                    <option [ngValue]="undefined">Sin movimiento de inventario</option>
+                    @for (producto of productos(); track producto.id) {
+                      <option [value]="producto.id">{{ producto.codigo }} · {{ producto.nombre }} ({{ producto.unidad }})</option>
+                    }
+                  </select>
+                </label>
+              }
+              <label class="grid gap-1 text-sm sm:col-span-2">Concepto {{ i + 1 }}
+                <input [name]="'concepto' + i" [(ngModel)]="linea.descripcion" [readonly]="!!xml()" maxlength="300" required class="rounded-lg border border-slate-300 p-2" />
+              </label>
+              <label class="grid gap-1 text-sm">Cantidad {{ i + 1 }}
+                <input [name]="'cantidad' + i" inputmode="decimal" [(ngModel)]="linea.cantidad" [readonly]="!!xml()" pattern="[0-9]{1,9}(\.[0-9]{1,6})?" required class="rounded-lg border border-slate-300 p-2" />
+              </label>
+              <label class="grid gap-1 text-sm">Base {{ i + 1 }}
+                <input type="number" [name]="'base' + i" [(ngModel)]="linea.base" [readonly]="!!xml()" min="0" step="0.01" required class="rounded-lg border border-slate-300 p-2" />
+              </label>
+              <label class="grid gap-1 text-sm">IVA {{ i + 1 }}
+                <input type="number" [name]="'iva' + i" [(ngModel)]="linea.iva" [readonly]="!!xml()" min="0" step="0.01" required class="rounded-lg border border-slate-300 p-2" />
+              </label>
+              @if (!xml() && factura.lineas.length > 1) {
+                <button type="button" (click)="factura.lineas.splice(i, 1)" class="accion accion-secundaria justify-self-start text-red-800">Quitar línea {{ i + 1 }}</button>
+              }
+            </div>
+          }
+          @if (!xml() && factura.lineas.length < 200) {
+            <button type="button" (click)="agregarLinea()" class="accion accion-secundaria">Agregar línea</button>
+          }
+        </fieldset>
+        <div class="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 pt-4">
+          <div>
+            <strong class="text-lg tabular-nums text-slate-900">Total {{ total | currency:'USD':'code':'1.2-2' }}</strong>
+            @if (!guardando() && !leyendoXml() && (formulario.invalid || total <= 0)) {
+              <p id="compra-registro-ayuda" class="mt-1 text-sm text-amber-900">
+                @if (!factura.proveedorId) { Selecciona un proveedor. }
+                @else if (!factura.numero || formulario.controls['numero']?.invalid) { Escribe el número de factura en formato 001-001-000000001. }
+                @else if (!factura.fecha) { Indica la fecha de emisión. }
+                @else if (!factura.descripcion.trim()) { Escribe la descripción de la compra. }
+                @else if (!factura.cuentaCompraId) { Selecciona la cuenta de compra. }
+                @else if (!factura.cuentaCxPId) { Selecciona la cuenta por pagar. }
+                @else if (iva > 0 && !factura.cuentaIvaId) { Selecciona la cuenta de IVA compras para registrar la factura. }
+                @else if (total <= 0) { Ingresa un importe para la factura. }
+                @else { Revisa los campos y el detalle de la factura. }
+              </p>
+            }
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <button type="button" (click)="cerrar()" [disabled]="guardando()" class="accion accion-secundaria">Cancelar</button>
+            <button type="submit" [disabled]="guardando() || leyendoXml() || formulario.invalid || total <= 0"
+                    [attr.aria-describedby]="!guardando() && !leyendoXml() && (formulario.invalid || total <= 0) ? 'compra-registro-ayuda' : null"
+                    class="accion accion-principal">{{ guardando() ? 'Registrando…' : 'Registrar factura y asiento' }}</button>
+          </div>
+        </div>
+      </form>
+    }
+
+    @if (aplicandoRetencion(); as facturaRetencion) {
+    <form (ngSubmit)="aplicarRetencion()" class="space-y-3 rounded-xl border border-slate-200 bg-white p-4">
+      <h2 class="font-semibold">Aplicar retención a {{ facturaRetencion.numero }}</h2>
+      @if (!guardando() && !retencionesDisponibles().length) {
+        <p class="text-sm text-slate-600">No hay retenciones confirmadas disponibles para esta factura.</p>
+      }
+      @if (retencionesDisponibles().length) {
+        <label class="grid gap-1 text-sm">Retención
+          <select name="retencionId" [(ngModel)]="retencionId" required class="rounded-lg border border-slate-300 p-2">
+            <option value="">Selecciona una retención</option>
+            @for (r of retencionesDisponibles(); track r.id) {
+              <option [value]="r.id">{{ r.numero }} · Asiento #{{ r.numeroAsiento }}</option>
+            }
+          </select>
+        </label>
+      }
+      <div class="flex gap-3">
+        <button type="button" (click)="cerrar()" class="accion accion-secundaria">Cancelar</button>
+        <button [disabled]="guardando() || !retencionId" class="accion accion-principal">Aplicar retención</button>
+      </div>
+    </form>
+  }
+
+  @if (pagando(); as facturaPago) {
+      <form #formPago="ngForm" (ngSubmit)="registrarPago()" class="space-y-3 rounded-xl border border-slate-200 bg-white p-4">
+        <h2 class="font-semibold">Pagar factura {{ facturaPago.numero }}</h2>
+        <p class="text-sm">Pendiente por pagar {{ facturaPago.saldo | currency:'USD':'code':'1.2-2' }}</p>
+        <fieldset [disabled]="guardando()" class="campos-factura grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <label class="grid gap-1 text-sm">Fecha del pago
+            <input name="fechaPago" type="date" [(ngModel)]="pago.fecha" required class="rounded-lg border border-slate-300 p-2" />
+          </label>
+          <label class="grid gap-1 text-sm">Importe del pago
+            <input name="importe" type="number" [(ngModel)]="pago.importe" min="0.01" [max]="saldoPago" step="0.01" required class="rounded-lg border border-slate-300 p-2" />
+          </label>
+          <label class="grid gap-1 text-sm">Cuenta de Caja o Bancos
+            <select name="cuentaPago" [(ngModel)]="pago.cuentaPagoId" required class="rounded-lg border border-slate-300 bg-white p-2">
+              <option value="">Selecciona una cuenta</option>
+              @for (c of cuentasPago(); track c.id) { <option [value]="c.id">{{ c.codigo }} · {{ c.nombre }}</option> }
+            </select>
+          </label>
+          <label class="grid gap-1 text-sm">Forma de pago
+            <select name="formaPago" [(ngModel)]="pago.formaPagoId" class="rounded-lg border border-slate-300 bg-white p-2">
+              <option value="">Sin especificar</option>
+              @for (forma of formas(); track forma.id) {
+                <option [value]="forma.id">{{ forma.nombre }}</option>
+              }
+            </select>
+          </label>
+          <label class="grid gap-1 text-sm">Referencia del pago
+            <input name="referenciaPago" [(ngModel)]="pago.referencia" maxlength="100" class="rounded-lg border border-slate-300 p-2" />
+          </label>
+        </fieldset>
+        <div class="flex flex-wrap justify-end gap-3">
+          <button type="button" [disabled]="guardando()" (click)="pago.importe = saldoPago" class="accion accion-secundaria">Usar saldo completo</button>
+          <button type="button" [disabled]="guardando()" (click)="cerrar()" class="accion accion-secundaria">Cancelar</button>
+          <button type="submit" [disabled]="guardando() || formPago.invalid" class="accion accion-principal">Confirmar pago</button>
+        </div>
+      </form>
+    }
+
+    <div class="grid gap-3 rounded-xl border border-slate-200 bg-white p-4 sm:grid-cols-2">
+      <label class="grid gap-1 text-sm">Buscar factura
+        <input type="search" [ngModel]="buscar()" (ngModelChange)="buscar.set($event)" placeholder="Número, proveedor o identificación" class="rounded-lg border border-slate-300 p-2" />
+      </label>
+      <label class="grid gap-1 text-sm">Estado del pago
+        <select [ngModel]="estado()" (ngModelChange)="estado.set($event)" class="rounded-lg border border-slate-300 bg-white p-2">
+          <option value="">Todos</option><option value="PENDIENTE">Pendiente</option><option value="PARCIAL">Pago parcial</option><option value="PAGADO">Pagado</option><option value="DEVUELTO">Devuelto</option>
+        </select>
+      </label>
+    </div>
+    @for (f of filtradas(); track f.id) {
+      <article class="rounded-xl border border-slate-200 bg-white">
+        <details>
+          <summary class="cursor-pointer px-4 py-3">
+            <strong>{{ f.numero }}</strong>
+            <span class="mx-2 text-sm text-slate-600">{{ f.proveedor.razonSocial }} · {{ f.fecha | date:'dd/MM/yyyy':'UTC' }}</span>
+            <span class="rounded-full px-2 py-1 text-xs font-medium" [class.bg-emerald-100]="f.estadoPago === 'PAGADO'" [class.bg-amber-100]="f.estadoPago !== 'PAGADO'">{{ etiquetas[f.estadoPago] }}</span>
+            <span class="mt-2 grid grid-cols-2 gap-x-3 gap-y-2 text-sm tabular-nums sm:grid-cols-4">
+              <span class="block"><span class="block text-xs text-slate-600">Total facturado</span>{{ f.total | currency:'USD':'code':'1.2-2' }}</span>
+              <span class="block"><span class="block text-xs text-slate-600">Devoluciones aplicadas</span>{{ f.devolucionAplicada | currency:'USD':'code':'1.2-2' }}</span>
+              <span class="block"><span class="block text-xs text-slate-600">Pagado acumulado</span>{{ f.pagado | currency:'USD':'code':'1.2-2' }}</span>
+              @if (f.retenciones?.length) {
+                <span class="block"><span class="block text-xs text-slate-600">Retenciones aplicadas</span>{{ f.retencionAplicada | currency:'USD':'code':'1.2-2' }}</span>
+              }
+              <span class="block font-semibold text-slate-900"><span class="block text-xs">Pendiente por pagar</span>{{ f.saldo | currency:'USD':'code':'1.2-2' }}</span>
+            </span>
+          </summary>
+          <div class="space-y-2 border-t border-slate-200 p-4 text-sm">
+            <p>{{ f.descripcion }}</p>
+            @if (f.reembolsado && f.reembolsado !== '0.00') {
+              <p>Total devuelto {{ f.devuelto | currency:'USD':'code':'1.2-2' }} · Reembolso {{ f.reembolsado | currency:'USD':'code':'1.2-2' }}</p>
+            }
+
+            <p>{{ f.origen === 'XML' ? 'XML' : 'Manual' }} · {{ f.ambiente === 1 ? 'Pruebas' : 'Producción' }} · Asiento #{{ f.numeroAsiento }}
+              @if (f.vencimiento) { · Vence {{ f.vencimiento | date:'dd/MM/yyyy':'UTC' }} }
+            </p>
+            @if (f.autorizacion) { <p class="break-all">Autorización {{ f.autorizacion }}</p> }
+            <ul>
+              @for (l of f.lineas; track $index) {
+                <li>{{ l.cantidad }} × {{ l.descripcion }} · Base {{ l.base | currency:'USD':'code':'1.2-2' }} · IVA {{ l.iva | currency:'USD':'code':'1.2-2' }}</li>
+              }
+            </ul>
+            @for (r of f.retenciones; track r.numeroAsiento) {
+              <p>Retención {{ r.numero }} · {{ r.fecha | date:'dd/MM/yyyy':'UTC' }} · {{ r.importe | currency:'USD':'code' }} · Asiento #{{ r.numeroAsiento }}</p>
+            }
+            <app-historial-abonos [abonos]="f.pagos" titulo="Pagos" etiquetaImporte="Pagado en este abono" />
+            <a routerLink="/libro-diario" class="text-sky-800 underline">Ir al Libro Diario</a>
+          </div>
+        </details>
+        @if (puedeRegistrar() && f.estadoPago !== 'PAGADO' && f.estadoPago !== 'DEVUELTO' && !editor() && !pagando() && !aplicandoRetencion()) {
+          <div class="flex flex-wrap gap-2 px-4 pb-3">
+            <button type="button" (click)="abrirPago(f)" class="accion accion-secundaria">Registrar pago</button>
+            <button type="button" (click)="abrirRetenciones(f)" class="accion accion-secundaria">Vincular retención</button>
+          </div>
+        }
+      </article>
+    } @empty {
+      <p class="rounded-xl border border-slate-200 bg-white p-4 text-sm text-slate-600">No hay facturas para estos filtros.</p>
+    }
+  }
+</div>

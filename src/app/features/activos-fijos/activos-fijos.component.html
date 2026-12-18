@@ -1,0 +1,152 @@
+<div class="space-y-5">
+  <header class="flex flex-wrap items-start justify-between gap-4">
+    <div>
+      <h1 class="text-2xl font-semibold text-slate-900">Activos Fijos</h1>
+      <p class="mt-1 text-slate-600">Altas y depreciación lineal mensual de la empresa activa.</p>
+    </div>
+    @if (puedeRegistrar()) {
+      <button type="button" (click)="altaAbierta.set(!altaAbierta())" class="rounded-xl bg-[#163a5f] px-4 py-2 font-semibold text-white">
+        {{ altaAbierta() ? 'Cerrar alta' : 'Registrar activo' }}
+      </button>
+    }
+  </header>
+  @if (error()) { <p role="alert" class="rounded-xl bg-rose-50 p-4 text-rose-900">{{ error() }}</p> }
+  @if (aviso()) { <p role="status" class="rounded-xl bg-emerald-50 p-4 text-emerald-900">{{ aviso() }}</p> }
+
+  @if (altaAbierta() && puedeRegistrar()) {
+    <form #form="ngForm" (ngSubmit)="guardar()" class="space-y-4 rounded-xl border border-slate-200 bg-white p-5">
+      <h2 class="text-lg font-semibold">Alta de activo fijo</h2>
+      <div class="flex flex-wrap items-end gap-3">
+        <label class="grid gap-1 text-sm">Número del asiento de adquisición
+          <input name="numero" [(ngModel)]="numero" (ngModelChange)="limpiarPartidas()" [disabled]="ocupado()"
+            inputmode="numeric" class="rounded-lg border border-slate-300 p-2" />
+        </label>
+        <button type="button" (click)="buscarPartidas()" [disabled]="ocupado() || !numero.trim()"
+          class="rounded-lg border border-slate-300 px-4 py-2 disabled:opacity-50">Buscar asiento</button>
+      </div>
+      @if (partidas().length) {
+        <div class="grid gap-3 sm:grid-cols-2">
+          <label class="grid gap-1 text-sm sm:col-span-2">Partida de adquisición
+            <select name="partida" [ngModel]="datos.detalleAltaId" (ngModelChange)="elegirPartida($event)" required class="rounded-lg border border-slate-300 p-2">
+              <option value="">Selecciona una partida</option>
+              @for (p of partidas(); track p.id) {
+                <option [value]="p.id">{{ p.cuenta.codigo }} · {{ p.cuenta.nombre }} · {{ p.costo | currency:'USD' }}</option>
+              }
+            </select>
+          </label>
+          <label class="grid gap-1 text-sm">Código
+            <input name="codigo" [(ngModel)]="datos.codigo" required maxlength="30" class="rounded-lg border border-slate-300 p-2" />
+          </label>
+          <label class="grid gap-1 text-sm">Nombre
+            <input name="nombre" [(ngModel)]="datos.nombre" required maxlength="160" class="rounded-lg border border-slate-300 p-2" />
+          </label>
+          <label class="grid gap-1 text-sm">Fecha de puesta en uso
+            <input type="date" name="inicio" [(ngModel)]="datos.inicio" required class="rounded-lg border border-slate-300 p-2" />
+          </label>
+          <label class="grid gap-1 text-sm">Vida útil en meses
+            <input type="number" name="vida" [(ngModel)]="datos.vidaMeses" required min="1" max="600" step="1" class="rounded-lg border border-slate-300 p-2" />
+          </label>
+          <label class="grid gap-1 text-sm">Valor residual en USD
+            <input type="number" name="residual" [(ngModel)]="datos.residual" required min="0" step="0.01" class="rounded-lg border border-slate-300 p-2" />
+          </label>
+          <label class="grid gap-1 text-sm">Cuenta de gasto por depreciación
+            <select name="gasto" [(ngModel)]="datos.gastoId" required class="rounded-lg border border-slate-300 p-2">
+              <option value="">Selecciona una cuenta</option>
+              @for (c of gastos(); track c.id) { <option [value]="c.id">{{ c.codigo }} · {{ c.nombre }}</option> }
+            </select>
+          </label>
+          <label class="grid gap-1 text-sm">Cuenta de depreciación acumulada
+            <select name="acumulada" [(ngModel)]="datos.acumuladaId" required class="rounded-lg border border-slate-300 p-2">
+              <option value="">Selecciona una cuenta</option>
+              @for (c of acumuladas(); track c.id) { <option [value]="c.id">{{ c.codigo }} · {{ c.nombre }}</option> }
+            </select>
+          </label>
+        </div>
+        <p class="text-sm text-slate-600">La depreciación empieza en el mes de puesta en uso y se registra al cierre de cada mes.</p>
+        <button [disabled]="ocupado() || form.invalid" class="rounded-lg bg-[#163a5f] px-4 py-2 font-semibold text-white disabled:opacity-50">Guardar activo</button>
+      }
+    </form>
+  }
+
+  @for (a of activos(); track a.id) {
+    <article class="space-y-4 rounded-xl border border-slate-200 bg-white p-5">
+      <div class="flex flex-wrap items-start justify-between gap-2">
+        <div>
+          <h2 class="text-lg font-semibold">{{ a.codigo }} · {{ a.nombre }}</h2>
+          @if (a.baja; as baja) {
+            <p class="text-sm font-medium text-slate-700">Dado de baja el {{ baja.asiento.fecha | date:'dd/MM/yyyy':'UTC' }}</p>
+          } @else {
+            <p class="text-sm text-slate-600">En uso desde {{ a.inicio | date:'dd/MM/yyyy':'UTC' }} · {{ a.vidaMeses }} meses</p>
+          }
+        </div>
+        <a routerLink="/libro-diario" [queryParams]="enlace(a.alta)" class="text-sky-900 underline">Asiento de alta #{{ a.alta.numero }}</a>
+      </div>
+      <dl class="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <div><dt class="text-sm text-slate-600">Costo</dt><dd class="font-semibold">{{ a.costo | currency:'USD' }}</dd></div>
+        <div><dt class="text-sm text-slate-600">Valor residual</dt><dd class="font-semibold">{{ a.residual | currency:'USD' }}</dd></div>
+        <div><dt class="text-sm text-slate-600">Depreciación acumulada</dt><dd class="font-semibold">{{ a.depreciado | currency:'USD' }}</dd></div>
+        <div><dt class="text-sm text-slate-600">Valor en libros</dt><dd class="font-semibold">{{ a.valorLibros | currency:'USD' }}</dd></div>
+      </dl>
+      @for (d of a.depreciaciones; track d.mes) {
+        <div class="flex flex-wrap justify-between gap-3 border-t border-slate-100 pt-2 text-sm">
+          <span>{{ d.asiento.fecha | date:'dd/MM/yyyy':'UTC' }} · {{ d.importe | currency:'USD' }}</span>
+          <a routerLink="/libro-diario" [queryParams]="enlace(d.asiento)" class="text-sky-900 underline">Asiento de depreciación #{{ d.asiento.numero }}</a>
+        </div>
+      }
+      @if (a.baja; as baja) {
+        <div class="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 pt-3 text-sm">
+          <div>
+            <p class="font-medium">Valor en libros al dar de baja · {{ baja.valorLibros | currency:'USD' }}</p>
+            <p class="text-slate-600">{{ baja.motivo }}</p>
+          </div>
+          <a routerLink="/libro-diario" [queryParams]="enlace(baja.asiento)" class="text-sky-900 underline">Asiento de baja #{{ baja.asiento.numero }}</a>
+        </div>
+      } @else if (a.siguiente; as siguiente) {
+        <div class="flex flex-wrap items-center gap-3 border-t border-slate-200 pt-3">
+          <span>Próxima cuota · {{ siguiente.fecha | date:'dd/MM/yyyy':'UTC' }} · {{ siguiente.importe | currency:'USD' }}</span>
+          @if (puedeRegistrar()) {
+            <button type="button" (click)="depreciar(a, siguiente.mes)" [disabled]="ocupado()"
+              class="rounded-lg border border-slate-300 px-4 py-2 disabled:opacity-50">Contabilizar cuota</button>
+          }
+        </div>
+      } @else { <p class="text-sm text-slate-600">Depreciación completada.</p> }
+      @if (puedeRegistrar() && !a.baja) {
+        @if (bajaAbierta() === a.id) {
+          <form #formBaja="ngForm" (ngSubmit)="darBaja(a)" class="space-y-3 rounded-lg border border-slate-200 bg-slate-50 p-4">
+            <h3 class="font-semibold">Baja sin ingresos</h3>
+            <div class="grid gap-3 sm:grid-cols-2">
+              <label class="grid gap-1 text-sm">Fecha de la baja
+                <input name="fechaBaja" type="date" [(ngModel)]="baja.fecha" [min]="a.inicio" required class="rounded-lg border border-slate-300 bg-white p-2" />
+              </label>
+              @if (a.valorLibros !== '0.00') {
+                <label class="grid gap-1 text-sm">Cuenta de pérdida por baja
+                  <select name="perdida" [(ngModel)]="baja.perdidaId" required class="rounded-lg border border-slate-300 bg-white p-2">
+                    <option value="">Selecciona una cuenta</option>
+                    @for (c of gastos(); track c.id) { <option [value]="c.id">{{ c.codigo }} · {{ c.nombre }}</option> }
+                  </select>
+                </label>
+              }
+              <label class="grid gap-1 text-sm sm:col-span-2">Motivo de la baja
+                <input name="motivo" [(ngModel)]="baja.motivo" required maxlength="250" class="rounded-lg border border-slate-300 bg-white p-2" />
+              </label>
+            </div>
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <span class="text-sm">Valor en libros a retirar · {{ a.valorLibros | currency:'USD' }}</span>
+              <div class="flex gap-2">
+                <button type="button" (click)="bajaAbierta.set(null)" [disabled]="ocupado()"
+                  class="rounded-lg border border-slate-300 px-4 py-2">Cancelar</button>
+                <button [disabled]="ocupado() || formBaja.invalid || !baja.motivo.trim()"
+                  class="rounded-lg bg-[#163a5f] px-4 py-2 font-semibold text-white disabled:opacity-50">Contabilizar baja</button>
+              </div>
+            </div>
+          </form>
+        } @else {
+          <button type="button" (click)="prepararBaja(a)" [disabled]="ocupado()"
+            class="rounded-lg border border-slate-300 px-4 py-2 text-sm">Registrar baja</button>
+        }
+      }
+    </article>
+  } @empty {
+    @if (!error()) { <p class="rounded-xl border border-slate-200 bg-white p-5 text-slate-600">Todavía no hay activos registrados.</p> }
+  }
+</div>

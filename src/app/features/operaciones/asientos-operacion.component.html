@@ -1,0 +1,72 @@
+<div class="space-y-4">
+  <section [attr.aria-label]="'Filtros de ' + nombre() + 's'" class="grid gap-3 rounded-xl border border-slate-200 bg-white p-4 sm:grid-cols-2 lg:grid-cols-5">
+    <label class="grid gap-1 text-sm text-slate-700 lg:col-span-2">Buscar {{ nombre() }}
+      <input type="search" [placeholder]="'Asiento, glosa, ' + tercero() + ' o identificación'" [value]="consulta()"
+             (input)="consulta.set($any($event.target).value)" class="rounded-lg border border-slate-300 px-3 py-2" />
+    </label>
+    <label class="grid gap-1 text-sm text-slate-700">Desde
+      <input type="date" [value]="desde()" (input)="desde.set($any($event.target).value)"
+             class="rounded-lg border border-slate-300 px-3 py-2" />
+    </label>
+    <label class="grid gap-1 text-sm text-slate-700">Hasta
+      <input type="date" [value]="hasta()" (input)="hasta.set($any($event.target).value)"
+             class="rounded-lg border border-slate-300 px-3 py-2" />
+    </label>
+    <label class="grid gap-1 text-sm text-slate-700">Estado contable
+      <select [value]="estado()" (change)="estado.set($any($event.target).value)" class="rounded-lg border border-slate-300 bg-white px-3 py-2">
+        <option value="">Todos</option><option value="BORRADOR">Borrador</option>
+        <option value="CONFIRMADO">Confirmado</option><option value="ANULADO">Anulado</option>
+      </select>
+    </label>
+    @if (rangoInvalido()) {
+      <p role="alert" class="text-sm text-red-700 sm:col-span-2 lg:col-span-5">La fecha Desde debe ser anterior o igual a Hasta.</p>
+    }
+  </section>
+
+  @if (cargando()) {
+    <p role="status" class="text-sm text-slate-600">Cargando {{ nombre() }}s…</p>
+  } @else if (error()) {
+    <div role="alert" class="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">
+      No se pudieron cargar las {{ nombre() }}s.
+      <button type="button" (click)="actualizar()" class="ml-2 font-medium underline">Reintentar</button>
+    </div>
+  } @else if (!rangoInvalido()) {
+    @if (!asientosFiltrados().length) {
+      <p class="rounded-xl border border-slate-200 bg-white p-4 text-sm text-slate-600">No hay asientos de {{ nombre() }} para estos filtros.</p>
+    }
+    @for (asiento of asientosFiltrados(); track asiento.id) {
+      <details class="rounded-xl border border-slate-200 bg-white">
+        <summary class="cursor-pointer rounded-xl px-4 py-3 hover:bg-slate-50">
+          <span class="inline-flex flex-wrap items-baseline gap-x-3 gap-y-1">
+            <strong class="text-slate-900">Asiento #{{ asiento.numero }}</strong>
+            <span class="text-sm text-slate-600">{{ asiento.fecha | date:'dd/MM/yyyy':'UTC' }}</span>
+            <span class="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700">{{ etiquetas[asiento.estado] }}</span>
+            <span class="text-sm font-semibold tabular-nums">{{ asiento.totalDebe | currency:'USD':'code':'1.2-2' }}</span>
+          </span>
+          <span class="mt-1 block text-sm text-slate-900">{{ asiento.glosa }}</span>
+          <span class="block text-sm text-slate-600">{{ nombresTerceros(asiento) }}</span>
+        </summary>
+        <div class="overflow-x-auto border-t border-slate-200">
+          <table class="w-full min-w-[30rem] text-left text-sm">
+            <thead class="bg-slate-50 text-slate-600"><tr>
+              <th scope="col" class="px-4 py-2">Cuenta</th>
+              <th scope="col" class="px-4 py-2">Detalle</th>
+              <th scope="col" class="px-4 py-2 text-right">Debe</th>
+              <th scope="col" class="px-4 py-2 text-right">Haber</th>
+            </tr></thead>
+            <tbody class="divide-y divide-slate-100">
+              @for (linea of asiento.asientoDetalles ?? []; track $index) {
+                <tr>
+                  <td class="px-4 py-2">{{ linea.cuenta?.codigo }} {{ linea.cuenta?.nombre }}</td>
+                  <td class="px-4 py-2">{{ linea.detalle || '—' }}</td>
+                  <td class="px-4 py-2 text-right tabular-nums">{{ linea.debe | currency:'USD':'code':'1.2-2' }}</td>
+                  <td class="px-4 py-2 text-right tabular-nums">{{ linea.haber | currency:'USD':'code':'1.2-2' }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </details>
+    }
+  }
+</div>

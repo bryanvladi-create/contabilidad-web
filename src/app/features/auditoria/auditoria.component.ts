@@ -148,7 +148,8 @@ function clasificarYFormatear(
       return { texto: valor, variante: 'mono' };
     }
     if (ISO_FECHA_REGEX.test(valor)) {
-      const fechaContable = tablaAfectada === 'asientos_contables' && clave === 'fecha';
+      const fechaContable = clave === 'fecha' &&
+        (tablaAfectada === 'asientos_contables' || tablaAfectada === 'devoluciones');
       const texto = fechaContable ? formatearFechaCalendario(valor) : formatearFecha(valor);
       return { texto, variante: 'fecha' };
     }

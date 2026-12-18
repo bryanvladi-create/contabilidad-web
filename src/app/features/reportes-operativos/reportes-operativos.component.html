@@ -1,0 +1,99 @@
+<div class="space-y-5">
+  <header class="flex flex-wrap items-start justify-between gap-3">
+    <div>
+      <h1 class="text-2xl font-semibold text-slate-900">{{ titulo }}</h1>
+      <p class="mt-1 text-sm text-slate-600">{{ antiguedad ? 'Saldos por documento y días de atraso al corte.' : 'Facturas del período, devoluciones y saldo al corte.' }}</p>
+    </div>
+    <button type="button" class="accion accion-secundaria" [disabled]="cargando() || !filas().length" (click)="descargar()">Descargar CSV</button>
+  </header>
+
+  <form (ngSubmit)="consultar()" class="campos-factura grid gap-3 rounded-xl border border-slate-200 bg-white p-4 md:grid-cols-3">
+    @if (!antiguedad) {
+      <label class="grid gap-1 text-sm">Desde<input [(ngModel)]="desde" name="desde" type="date" required class="rounded-lg border border-slate-300 p-2.5" /></label>
+    }
+    <label class="grid gap-1 text-sm">Fecha de corte<input [(ngModel)]="corte" name="corte" type="date" required class="rounded-lg border border-slate-300 p-2.5" /></label>
+    <button class="accion accion-principal self-end justify-self-start" [disabled]="cargando()">Consultar</button>
+  </form>
+
+  @if (error()) { <p role="alert" class="rounded-lg bg-red-50 p-4 text-sm text-red-900">{{ error() }}</p> }
+  @if (cargando()) { <p role="status" class="text-sm text-slate-600">Cargando documentos…</p> }
+  @if (fechaConsultada(); as fecha) {
+    <section aria-label="Filtros del reporte" class="campos-factura grid gap-3 rounded-xl border border-slate-200 bg-white p-4 sm:grid-cols-2 lg:grid-cols-4">
+      @if (antiguedad) {
+        <label class="grid gap-1 text-sm">Tipo de saldo
+          <select [ngModel]="tipo()" (ngModelChange)="tipo.set($event)" class="rounded-lg border border-slate-300 bg-white p-2.5">
+            <option value="VENTA">Por cobrar</option><option value="COMPRA">Por pagar</option>
+          </select>
+        </label>
+      }
+      <label class="grid gap-1 text-sm">Buscar documento
+        <input [ngModel]="buscar()" (ngModelChange)="buscar.set($event)" placeholder="Factura, nombre o identificación" class="rounded-lg border border-slate-300 p-2.5" />
+      </label>
+      <label class="grid gap-1 text-sm">Ambiente
+        <select [ngModel]="ambiente()" (ngModelChange)="ambiente.set($event)" class="rounded-lg border border-slate-300 bg-white p-2.5">
+          <option value="">Todos</option><option value="1">Pruebas</option><option value="2">Producción</option>
+        </select>
+      </label>
+      @if (antiguedad) {
+        <label class="flex items-end gap-2 pb-2 text-sm"><input type="checkbox" [ngModel]="soloVencidos()" (ngModelChange)="soloVencidos.set($event)" style="width:auto" /> Solo vencidos</label>
+      }
+    </section>
+    <section aria-label="Totales del reporte" class="space-y-3">
+      <p class="text-sm text-slate-600">
+        @if (fecha.desde) { Emisión desde {{ fecha.desde | date:'dd/MM/yyyy':'UTC' }} · }
+        Corte al {{ fecha.corte | date:'dd/MM/yyyy':'UTC' }}
+      </p>
+      <dl class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        @if (antiguedad) {
+          @for (item of saldosPorTramo(); track item.id) {
+            <div class="rounded-xl border border-slate-200 bg-white p-4"><dt class="text-sm text-slate-600">{{ item.etiqueta }}</dt><dd class="mt-1 text-lg font-semibold">{{ item.saldo | currency:'USD':'code' }}</dd></div>
+          }
+        } @else {
+          <div class="rounded-xl border border-slate-200 bg-white p-4"><dt class="text-sm text-slate-600">Facturado</dt><dd class="mt-1 text-lg font-semibold">{{ resumen().total | currency:'USD':'code' }}</dd></div>
+          <div class="rounded-xl border border-slate-200 bg-white p-4"><dt class="text-sm text-slate-600">{{ vista === 'compras' ? 'Pagado' : 'Cobrado' }}</dt><dd class="mt-1 text-lg font-semibold">{{ resumen().aplicado | currency:'USD':'code' }}</dd></div>
+          <div class="rounded-xl border border-slate-200 bg-white p-4"><dt class="text-sm text-slate-600">Devuelto</dt><dd class="mt-1 text-lg font-semibold">{{ resumen().devuelto | currency:'USD':'code' }}</dd></div>
+        }
+        <div class="rounded-xl border border-slate-200 bg-white p-4"><dt class="text-sm text-slate-600">Saldo pendiente</dt><dd class="mt-1 text-lg font-semibold">{{ resumen().saldo | currency:'USD':'code' }}</dd></div>
+      </dl>
+    </section>
+    <div class="overflow-x-auto rounded-xl border border-slate-200 bg-white">
+      <table aria-label="Documentos del reporte" class="w-full whitespace-nowrap text-left text-sm">
+        <thead class="bg-slate-50 text-slate-800"><tr>
+          <th scope="col" class="p-3">Factura y asiento</th><th scope="col" class="p-3">Tercero</th>
+          <th scope="col" class="p-3">Emisión</th><th scope="col" class="p-3">Vencimiento</th>
+          @if (antiguedad) { <th scope="col" class="p-3">Antigüedad</th> }
+          @else {
+            <th scope="col" class="p-3 text-right">Total</th>
+            <th scope="col" class="p-3 text-right">{{ vista === 'compras' ? 'Pagado' : 'Cobrado' }}</th>
+            <th scope="col" class="p-3 text-right">Devuelto</th>
+            <th scope="col" class="p-3 text-right">Reembolsado</th>
+          }
+          <th scope="col" class="p-3 text-right">Retenido</th>
+          <th scope="col" class="p-3 text-right">Saldo</th>
+        </tr></thead>
+        <tbody>
+          @for (d of filas(); track d.tipo + d.id) {
+            <tr class="border-t border-slate-100">
+              <th scope="row" class="p-3 font-semibold">{{ d.numero }}<span class="block text-xs font-normal text-slate-600">#{{ d.numeroAsiento }} · {{ d.ambiente === 1 ? 'Pruebas' : 'Producción' }}</span></th>
+              <td class="p-3">{{ d.tercero }}<span class="block text-xs text-slate-600">{{ d.identificacion }}</span></td>
+              <td class="p-3">{{ d.fecha | date:'dd/MM/yyyy':'UTC' }}</td>
+              <td class="p-3">{{ (d.vencimiento | date:'dd/MM/yyyy':'UTC') ?? 'Sin vencimiento' }}</td>
+              @if (antiguedad) {
+                <td class="p-3" [class.text-red-800]="(d.diasVencidos ?? 0) > 0">{{ (d.diasVencidos ?? 0) > 0 ? d.diasVencidos + ' días' : etiquetaTramo(d) }}</td>
+              } @else {
+                <td class="p-3 text-right">{{ d.total | currency:'USD':'code' }}</td>
+                <td class="p-3 text-right">{{ d.aplicado | currency:'USD':'code' }}</td>
+                <td class="p-3 text-right">{{ d.devuelto | currency:'USD':'code' }}</td>
+                <td class="p-3 text-right">{{ d.reembolsado | currency:'USD':'code' }}</td>
+              }
+              <td class="p-3 text-right">{{ d.retenido | currency:'USD':'code' }}</td>
+              <td class="p-3 text-right font-semibold">{{ d.saldo | currency:'USD':'code' }}</td>
+            </tr>
+          } @empty {
+            <tr><td [attr.colspan]="antiguedad ? 7 : 10" class="p-4 text-slate-600">No hay documentos para estos filtros.</td></tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  }
+</div>
