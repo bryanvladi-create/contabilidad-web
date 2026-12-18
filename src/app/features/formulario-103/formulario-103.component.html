@@ -1,0 +1,233 @@
+<div class="max-w-7xl space-y-5">
+  <header class="flex flex-wrap items-start justify-between gap-3">
+    <div>
+      <h1 class="text-2xl font-semibold tracking-tight text-slate-900 sm:text-3xl">Formulario 103</h1>
+      <p class="mt-1 text-sm text-slate-600">Borradores de retenciones en la fuente del Impuesto a la Renta.</p>
+    </div>
+    @if (vista() === 'lista') {
+      <button type="button" (click)="abrirGenerador()" [disabled]="ocupado()"
+        class="rounded-lg bg-[#163a5f] px-4 py-2 font-semibold text-white disabled:opacity-50">Nuevo formulario</button>
+    } @else {
+      <button type="button" (click)="volver()" [disabled]="ocupado()" class="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm">Volver al listado</button>
+    }
+  </header>
+
+  @if (ocupado()) { <p role="status" class="text-sm text-slate-600">Procesando…</p> }
+  @if (error()) { <p role="alert" class="rounded-lg bg-red-50 p-3 text-sm text-red-800">{{ error() }}</p> }
+  @if (aviso()) { <p role="status" class="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800">{{ aviso() }}</p> }
+
+  @if (vista() === 'lista') {
+    <section class="rounded-xl border border-slate-200 bg-white">
+      <div class="flex flex-wrap items-end gap-3 border-b border-slate-200 p-4">
+        <label class="grid gap-1 text-sm">Buscar por período, forma de pago o banco
+          <input type="search" [ngModel]="filtro()" (ngModelChange)="filtro.set($event)" class="w-full rounded-lg border border-slate-300 p-2 sm:w-72" />
+        </label>
+        <label class="grid gap-1 text-sm">Tipo de declaración
+          <select [ngModel]="filtroTipo()" (ngModelChange)="filtroTipo.set($event)" class="rounded-lg border border-slate-300 bg-white p-2">
+            <option value="">Todos</option><option value="ORIGINAL">Original</option><option value="SUSTITUTIVA">Sustitutiva</option>
+          </select>
+        </label>
+      </div>
+      @if (listaFiltrada().length) {
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-sm">
+            <thead class="bg-slate-50 text-slate-600">
+              <tr><th scope="col" class="p-3">Período</th><th scope="col" class="p-3">Tipo</th><th scope="col" class="p-3">Ambiente</th>
+                <th scope="col" class="p-3">Forma de pago</th><th scope="col" class="p-3">Banco</th><th scope="col" class="p-3">Total estimado</th><th scope="col" class="p-3">Acciones</th></tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100">
+              @for (item of listaFiltrada(); track item.id) {
+                <tr>
+                  <td class="p-3"><button type="button" (click)="abrir(item.id,false)" [disabled]="ocupado()" class="font-semibold text-sky-900 underline">{{ item.periodo }}</button></td>
+                  <td class="p-3">{{ item.tipo === 'ORIGINAL' ? 'Original' : 'Sustitutiva' }}</td>
+                  <td class="p-3">{{ item.ambiente === 1 ? 'Pruebas' : 'Producción' }}</td>
+                  <td class="p-3">{{ item.formaPago || '—' }}</td><td class="p-3">{{ item.banco || '—' }}</td>
+                  <td class="whitespace-nowrap p-3">USD {{ importe(item.totalEstimado) }}</td>
+                  <td class="flex flex-wrap gap-3 p-3">
+                    <button type="button" (click)="exportar(item.id,item.periodo,'pdf')" [disabled]="ocupado()" class="text-sky-900 underline">PDF</button>
+                    <button type="button" (click)="exportar(item.id,item.periodo,'xlsx')" [disabled]="ocupado()" class="text-sky-900 underline">Excel</button>
+                    @if (puedeEditar()) {
+                      <button type="button" (click)="abrir(item.id,true)" [disabled]="ocupado()" class="text-sky-900 underline">Editar</button>
+                      <button type="button" (click)="archivar(item)" [disabled]="ocupado()" class="text-red-800 underline">Archivar</button>
+                    }
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      } @else if (!ocupado() && !error()) {
+        <p class="p-4 text-sm text-slate-600">No hay borradores para los filtros elegidos.</p>
+      }
+    </section>
+  }
+
+  @if (vista() === 'generar') {
+    <form (ngSubmit)="generar()" #config="ngForm" class="space-y-4 rounded-xl border border-slate-200 bg-white p-4 sm:p-5">
+      <h2 class="font-semibold">Generar borrador</h2>
+      <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <label class="grid gap-1 text-sm">Periodicidad
+          <select name="periodicidad" [(ngModel)]="periodicidad" class="rounded-lg border border-slate-300 bg-white p-2">
+            <option value="mensual">Mensual</option><option value="semestral">Semestral</option>
+          </select>
+        </label>
+        @if (periodicidad === 'mensual') {
+          <label class="grid gap-1 text-sm">Mes
+            <select name="mes" [(ngModel)]="mes" class="rounded-lg border border-slate-300 bg-white p-2">
+              @for (nombre of meses; track nombre; let i = $index) { <option [value]="i < 9 ? '0' + (i + 1) : '' + (i + 1)">{{ nombre }}</option> }
+            </select>
+          </label>
+        } @else {
+          <label class="grid gap-1 text-sm">Semestre
+            <select name="semestre" [(ngModel)]="semestre" class="rounded-lg border border-slate-300 bg-white p-2">
+              <option value="S1">Primer semestre</option><option value="S2">Segundo semestre</option>
+            </select>
+          </label>
+        }
+        <label class="grid gap-1 text-sm">Año
+          <input name="anio" type="number" [(ngModel)]="anio" min="2025" max="2026" required class="rounded-lg border border-slate-300 p-2" />
+        </label>
+        <label class="grid gap-1 text-sm">Ambiente del comprobante
+          <select name="ambiente" [(ngModel)]="ambiente" class="rounded-lg border border-slate-300 bg-white p-2">
+            <option value="2">Producción</option><option value="1">Pruebas</option>
+          </select>
+        </label>
+        <label class="grid gap-1 text-sm">Tipo de declaración
+          <select name="tipo" [(ngModel)]="tipo" class="rounded-lg border border-slate-300 bg-white p-2">
+            <option value="ORIGINAL">Original</option><option value="SUSTITUTIVA">Sustitutiva</option>
+          </select>
+        </label>
+        @if (tipo === 'SUSTITUTIVA') {
+          <label class="grid gap-1 text-sm">Número del formulario que sustituye
+            <input name="referencia" [(ngModel)]="referencia" inputmode="numeric" required pattern="[0-9]{1,49}" class="rounded-lg border border-slate-300 p-2" />
+          </label>
+        }
+      </div>
+      @if (periodicidad === 'semestral') {
+        <p class="text-sm text-amber-900">El borrador agrupa los meses del semestre. Confirma que esta periodicidad corresponda a la obligación de tu empresa.</p>
+      }
+      <button type="submit" [disabled]="ocupado() || config.invalid" class="rounded-lg bg-[#163a5f] px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">
+        Generar formulario
+      </button>
+    </form>
+  }
+
+  @if (vista() === 'detalle' && detalle(); as borrador) {
+    <section class="space-y-3 rounded-xl border border-slate-200 bg-white p-4 sm:p-5" aria-labelledby="declaracion-103">
+      <div class="flex flex-wrap items-start justify-between gap-3">
+        <h2 id="declaracion-103" class="font-semibold">Identificación de la declaración y del agente de retención</h2>
+        <div class="flex flex-wrap gap-3 text-sm">
+          @if (editando()) {
+            <button type="button" (click)="guardar()" [disabled]="ocupado()" class="rounded-lg bg-[#163a5f] px-4 py-2 font-semibold text-white disabled:opacity-50">Guardar borrador</button>
+          } @else if (borrador.id; as id) {
+            <button type="button" (click)="exportar(id,borrador.periodo,'pdf')" [disabled]="ocupado()" class="text-sky-900 underline">Exportar PDF</button>
+            <button type="button" (click)="exportar(id,borrador.periodo,'xlsx')" [disabled]="ocupado()" class="text-sky-900 underline">Exportar Excel</button>
+            @if (puedeEditar()) { <button type="button" (click)="editando.set(true)" class="text-sky-900 underline">Editar borrador</button> }
+          }
+        </div>
+      </div>
+
+      <dl class="grid gap-3 text-sm sm:grid-cols-3">
+        <div><dt class="text-slate-600">201 · RUC</dt><dd class="font-semibold">{{ borrador.empresa.ruc }}</dd></div>
+        <div><dt class="text-slate-600">202 · Razón social</dt><dd class="font-semibold">{{ borrador.empresa.razonSocial }}</dd></div>
+        <div><dt class="text-slate-600">Período</dt><dd class="font-semibold">{{ borrador.periodo }} · {{ borrador.ambiente === '1' ? 'Pruebas' : 'Producción' }}</dd></div>
+        <div><dt class="text-slate-600">Tipo de declaración</dt><dd class="font-semibold">{{ borrador.tipo === 'ORIGINAL' ? 'Original' : 'Sustitutiva' }}</dd></div>
+        @if (borrador.referencia) {
+          <div><dt class="text-slate-600">104 · Formulario que sustituye</dt><dd class="font-semibold">{{ borrador.referencia }}</dd></div>
+        }
+      </dl>
+      <div class="grid gap-3 sm:grid-cols-3 text-sm">
+        <label class="grid gap-1">Forma de pago
+          <input [(ngModel)]="formaPago" [readonly]="!editando()" maxlength="120" class="rounded-lg border border-slate-300 p-2" />
+        </label>
+        <label class="grid gap-1">Banco
+          <input [(ngModel)]="banco" [readonly]="!editando()" maxlength="160" class="rounded-lg border border-slate-300 p-2" />
+        </label>
+        <label class="grid gap-1">Motivo de ajustes
+          <input [(ngModel)]="nota" [readonly]="!editando()" maxlength="500" class="rounded-lg border border-slate-300 p-2" />
+        </label>
+      </div>
+      <div class="rounded-lg bg-slate-100 px-3 py-2 text-sm">
+        <strong>Total estimado · 999</strong> · USD {{ importe(valores()['999'] || '0.00') }}
+      </div>
+    </section>
+
+    @for (seccion of secciones; track seccion.clave) {
+      <section class="rounded-xl border border-slate-200 bg-white" [attr.aria-labelledby]="'titulo-103-' + seccion.clave">
+        <h2 [id]="'titulo-103-' + seccion.clave" class="px-4 py-3 font-semibold">{{ seccion.titulo }}</h2>
+        <div class="overflow-x-auto">
+          <table class="w-full min-w-[44rem] text-left text-sm">
+            <thead class="bg-slate-100 text-xs text-slate-700"><tr>
+              <th scope="col" class="p-3">Concepto</th><th scope="col" class="w-40 p-3">Cantidad / dato adicional</th>
+              <th scope="col" class="w-44 p-3">Base imponible / dato</th><th scope="col" class="w-44 p-3">Retenido / valor</th>
+            </tr></thead>
+            <tbody class="divide-y divide-slate-100">
+              @for (fila of filasPorSeccion()[seccion.clave]; track $index) {
+                @if (fila[2] || fila[3] || fila[4]) {
+                  <tr>
+                    <th scope="row" class="p-3 font-normal">{{ fila[1] }}</th>
+                    <td class="p-2"><ng-container *ngTemplateOutlet="celda; context: {$implicit: fila[2], calculados: borrador.calculados}" /></td>
+                    <td class="p-2"><ng-container *ngTemplateOutlet="celda; context: {$implicit: fila[3], calculados: borrador.calculados}" /></td>
+                    <td class="p-2"><ng-container *ngTemplateOutlet="celda; context: {$implicit: fila[4], calculados: borrador.calculados}" /></td>
+                  </tr>
+                } @else {
+                  <tr class="bg-slate-50"><th scope="rowgroup" colspan="4" class="px-3 py-2 text-xs font-semibold text-slate-700">{{ fila[1] }}</th></tr>
+                }
+              }
+            </tbody>
+          </table>
+        </div>
+      </section>
+    }
+
+    @if (borrador.fuentes.length) {
+      <details class="rounded-xl border border-slate-200 bg-white p-4">
+        <summary class="cursor-pointer font-semibold">Comprobantes utilizados</summary>
+        @for (fuente of borrador.fuentes; track $index) {
+          <p class="mt-2 text-sm font-medium">Casillero {{ fuente.casillero }}</p>
+          <ul class="space-y-1 text-sm text-slate-600">
+            @for (linea of fuente.lineas; track linea.id) {
+              <li>
+                {{ linea.documento }} · {{ linea.fechaEmision }} · {{ linea.codigo }} · Base USD {{ importe(linea.base) }} · Retenido USD {{ importe(linea.valor) }}
+                @if (linea.asiento; as asiento) {
+                  <a routerLink="/libro-diario" [queryParams]="{ numero: asiento.numero, fechaAsiento: asiento.fecha, origen: 'formulario-103' }"
+                    class="ml-2 font-medium text-sky-900 underline">Ver asiento #{{ asiento.numero }}</a>
+                }
+              </li>
+            }
+          </ul>
+        }
+      </details>
+    }
+    @if (borrador.pendientes.length) {
+      <section class="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+        <h2 class="mb-2 font-semibold">Líneas pendientes de revisión ({{ borrador.pendientes.length }})</h2>
+        <ul class="space-y-1">
+          @for (linea of borrador.pendientes; track linea.id) {
+            <li>{{ linea.documento }} · {{ linea.codigo }} · Base USD {{ importe(linea.base) }} · Retenido USD {{ importe(linea.valor) }} · {{ linea.motivo }}</li>
+          }
+        </ul>
+      </section>
+    }
+    <p class="text-sm text-slate-600">Plantilla desde {{ borrador.plantilla }}. Verifica los importes y la liquidación en el formulario oficial del período.
+      <a [href]="fuente" target="_blank" rel="noopener noreferrer" class="text-sky-900 underline">Formularios e instructivos del SRI</a>
+    </p>
+  }
+</div>
+
+<ng-template #celda let-codigo let-calculados="calculados">
+  @if (codigo) {
+    <div class="flex items-center gap-2">
+      <span class="min-w-9 font-mono text-xs text-slate-600">{{ codigo }}</span>
+      @if (editando() && !calculados.includes(codigo)) {
+        <input type="text" inputmode="decimal" [attr.aria-label]="'Casillero ' + codigo"
+          [ngModel]="ajustes()[codigo] ?? detalle()?.importes?.[codigo] ?? ''" (ngModelChange)="cambiar(codigo,$event)"
+          placeholder="0,00" class="w-full min-w-0 rounded-md border border-slate-300 p-1.5 text-right tabular-nums" />
+      } @else {
+        <span class="grow text-right tabular-nums" [class.font-semibold]="calculados.includes(codigo)">{{ importe(valores()[codigo] || '0') }}</span>
+      }
+    </div>
+  } @else {
+    <span class="text-slate-400">—</span>
+  }
+</ng-template>

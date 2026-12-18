@@ -30,6 +30,8 @@ export const REGLAS_EDICION = {
   // plan-cuentas, clientes y proveedores
   'plan-cuentas.escribir': { roles: ['CONTADOR'] }, //              POST /plan-cuentas · PATCH /plan-cuentas/:id
   'clientes.escribir': { roles: ['CONTADOR'] }, //                  POST /clientes · PATCH · DELETE
+  'formas-pago.escribir': { roles: ['CONTADOR'] },
+  'inventario.escribir': { roles: ['CONTADOR'] },
   'proveedores.escribir': { roles: ['CONTADOR'] }, //               POST /proveedores · PATCH · DELETE
   // periodos.controller.ts
   'periodos.cerrar': { roles: ['CONTADOR'] }, //                    POST /periodos/cerrar · /cerrar-mes

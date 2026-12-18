@@ -23,15 +23,19 @@
   <!-- ============================================================
        Form de creación
        ============================================================ -->
-  @if (visitaMayor(); as visita) {
+  @if (visitaAsiento(); as visita) {
     <div class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-sky-200 bg-sky-50 p-3 text-sm text-sky-900">
       <span>Asiento #{{ visita.numero }} · {{ fechaCorta(visita.fecha) }}</span>
-      <a routerLink="/libro-mayor"
-        [queryParams]="{ cuenta: visita.cuenta, desde: visita.desde, hasta: visita.hasta, centroCosto: visita.centroCosto }"
-        class="font-medium underline">Volver al Libro Mayor</a>
+      @if (visita.mayor; as mayor) {
+        <a routerLink="/libro-mayor" [queryParams]="mayor" class="font-medium underline">Volver al Libro Mayor</a>
+      } @else if (visita.origen === 'activos-fijos') {
+        <a routerLink="/activos-fijos" class="font-medium underline">Volver a Activos Fijos</a>
+      } @else {
+        <a routerLink="/formulario-103" class="font-medium underline">Volver al Formulario 103</a>
+      }
     </div>
   }
-  @if (puedeCrear() && !visitaMayor()) {
+  @if (puedeCrear() && !visitaAsiento()) {
   @if (prefillBanco(); as pb) {
     <div class="flex flex-col gap-2 rounded-xl border border-sky-200 bg-sky-50 p-3 text-sm text-sky-900 sm:flex-row sm:items-center sm:justify-between" data-testid="aviso-prefill-banco" role="status">
       <span>
@@ -278,7 +282,7 @@
   </form>
   }
 
-  @if (!visitaMayor()) {
+  @if (!visitaAsiento()) {
   <!-- ============================================================
        Filtro de fechas
        ============================================================ -->

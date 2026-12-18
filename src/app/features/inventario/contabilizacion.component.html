@@ -1,0 +1,48 @@
+<div class="max-w-4xl space-y-5">
+  <header>
+    <h1 class="text-2xl font-semibold text-slate-900">Contabilización de inventario</h1>
+    <p class="mt-1 text-sm text-slate-600">Registra el costo de venta y su devolución en el mismo asiento de la operación.</p>
+  </header>
+  @if (cargando()) { <p role="status" class="text-sm text-slate-600">Cargando configuración…</p> }
+  @if (error()) { <p role="alert" class="rounded-xl bg-red-50 p-4 text-sm text-red-900">{{ error() }}</p> }
+  @if (config(); as actual) {
+    <section class="space-y-3 rounded-xl border border-slate-200 bg-white p-5">
+      <p role="status" class="font-semibold text-emerald-800">Activa desde {{ actual.desde | date:'dd/MM/yyyy':'UTC' }}</p>
+      <dl class="grid gap-3 text-sm sm:grid-cols-2">
+        @for (campo of campos; track campo.id) {
+          <div><dt class="font-semibold">{{ campo.nombre }}</dt><dd>{{ cuenta(actual[campo.id]) }}</dd></div>
+        }
+      </dl>
+      <p class="text-sm text-slate-600">En las nuevas compras de mercadería, vincula todos los productos y selecciona la cuenta de Inventarios indicada.</p>
+      <a routerLink="/inventario/kardex" class="accion accion-secundaria">Ver Kardex</a>
+    </section>
+  } @else if (!cargando() && cuentas().length) {
+    @if (puedeEditar()) {
+      <form #formulario="ngForm" (ngSubmit)="activar()" class="rounded-xl border border-slate-200 bg-white p-5">
+        <fieldset [disabled]="guardando()" class="campos-factura space-y-4">
+          <legend class="font-semibold">Activar contabilización</legend>
+          <p class="text-sm text-slate-700">Elige una fecha en un período abierto, posterior al último movimiento del Kardex. Verifica que el valor de las existencias coincida con el saldo de la cuenta de Inventarios a esa fecha.</p>
+          <div class="grid gap-4 sm:grid-cols-2">
+            <label class="grid gap-1 text-sm">Fecha de inicio
+              <input type="date" name="desde" [(ngModel)]="datos.desde" required class="rounded-lg border border-slate-300 p-2.5" />
+            </label>
+            @for (campo of campos; track campo.id) {
+              <label class="grid gap-1 text-sm">{{ campo.nombre }}
+                <select [name]="campo.id" [(ngModel)]="datos[campo.id]" required class="rounded-lg border border-slate-300 bg-white p-2.5">
+                  <option value="">Selecciona una cuenta</option>
+                  @for (opcion of cuentasPara(campo.codigo, campo.tipo); track opcion.id) {
+                    <option [value]="opcion.id">{{ opcion.codigo }} · {{ opcion.nombre }}</option>
+                  }
+                </select>
+              </label>
+            }
+          </div>
+          <label class="flex items-start gap-2 text-sm"><input type="checkbox" name="confirmacion" [(ngModel)]="confirmacion" style="width:auto" /> Confirmo el saldo inicial y el cierre de las asignaciones históricas del Kardex.</label>
+          <button type="submit" class="accion accion-principal" [disabled]="formulario.invalid || !confirmacion">Activar contabilización</button>
+        </fieldset>
+      </form>
+    } @else {
+      <p class="rounded-xl border border-slate-200 bg-white p-4 text-sm text-slate-700">Contabilización pendiente de configurar.</p>
+    }
+  }
+</div>

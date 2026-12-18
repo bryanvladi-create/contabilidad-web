@@ -1,0 +1,193 @@
+<div class="space-y-5">
+  <header class="flex flex-wrap items-start justify-between gap-3">
+    <div>
+      <h1 class="text-2xl font-semibold text-slate-900">{{ vistaKardex ? 'Kardex' : 'Productos' }}</h1>
+      <p class="mt-1 text-sm text-slate-600">{{ vistaKardex ? 'Entradas, salidas y valoración por promedio ponderado móvil.' : 'Catálogo de productos que generan movimientos de inventario.' }}</p>
+    </div>
+    @if (!vistaKardex && puedeEscribir()) {
+      <button type="button" class="accion accion-principal" (click)="editar()" [disabled]="cargando() || ocupado()">Nuevo producto</button>
+    }
+  </header>
+
+  @if (error()) { <p role="alert" class="rounded-xl bg-red-50 p-4 text-sm text-red-900">{{ error() }}</p> }
+  @if (aviso()) { <p role="status" class="rounded-xl bg-emerald-50 p-4 text-sm text-emerald-900">{{ aviso() }}</p> }
+  @if (cargando()) { <p role="status" class="text-sm text-slate-600">Cargando productos…</p> }
+
+  @if (!vistaKardex) {
+    @if (editando() && puedeEscribir()) {
+      <form (ngSubmit)="guardar()" class="rounded-xl border border-slate-200 bg-white p-4 sm:p-5">
+        <fieldset [disabled]="ocupado()" class="campos-factura space-y-4">
+          <legend class="mb-3 font-semibold">{{ idEditado ? 'Editar producto' : 'Nuevo producto' }}</legend>
+          <div class="grid gap-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_minmax(0,1fr)]">
+            <label class="grid gap-1 text-sm">Código
+              <input name="codigo" [(ngModel)]="datos.codigo" required pattern="[a-zA-Z0-9][a-zA-Z0-9._\-]{0,39}" maxlength="40" class="rounded-lg border border-slate-300 p-2.5" />
+            </label>
+            <label class="grid gap-1 text-sm">Nombre
+              <input name="nombre" [(ngModel)]="datos.nombre" required maxlength="150" class="rounded-lg border border-slate-300 p-2.5" />
+            </label>
+            <label class="grid gap-1 text-sm">Unidad de medida
+              <input name="unidad" [(ngModel)]="datos.unidad" required maxlength="24" placeholder="Ej. unidad o kg" class="rounded-lg border border-slate-300 p-2.5" />
+            </label>
+          </div>
+          <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="activo" [(ngModel)]="datos.activo" style="width:auto" /> Producto activo</label>
+          <div class="flex flex-wrap justify-end gap-2">
+            <button type="button" class="accion accion-secundaria" (click)="editando.set(false)">Cancelar</button>
+            <button type="submit" class="accion accion-principal" [disabled]="!datos.codigo.trim() || !datos.nombre.trim() || !datos.unidad.trim()">Guardar producto</button>
+          </div>
+        </fieldset>
+      </form>
+    }
+
+    <section aria-label="Catálogo de productos" class="overflow-hidden rounded-xl border border-slate-200 bg-white">
+      <div class="border-b border-slate-200 p-4">
+        <label class="grid max-w-md gap-1 text-sm">Buscar producto
+          <input [ngModel]="busqueda()" (ngModelChange)="busqueda.set($event)" placeholder="Código o nombre" class="rounded-lg border border-slate-300 p-2.5" />
+        </label>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="w-full text-left text-sm">
+          <thead class="bg-slate-50 text-slate-700"><tr>
+            <th scope="col" class="p-3">Código</th><th scope="col" class="p-3">Producto</th>
+            <th scope="col" class="p-3">Unidad</th><th scope="col" class="p-3">Estado</th><th scope="col" class="p-3">Acciones</th>
+          </tr></thead>
+          <tbody>
+            @for (p of visibles(); track p.id) {
+              <tr class="border-t border-slate-100">
+                <th scope="row" class="p-3 font-semibold">{{ p.codigo }}</th><td class="p-3">{{ p.nombre }}</td>
+                <td class="p-3">{{ p.unidad }}</td><td class="p-3"><span class="rounded-full px-2 py-1 text-xs" [class]="p.activo ? 'bg-emerald-50 text-emerald-800' : 'bg-slate-100 text-slate-700'">{{ p.activo ? 'Activo' : 'Inactivo' }}</span></td>
+                <td class="p-3"><div class="flex flex-wrap gap-2">
+                  <a routerLink="/inventario/kardex" [queryParams]="{ producto: p.id }" class="accion accion-secundaria">Ver kardex</a>
+                  @if (puedeEscribir()) { <button type="button" class="accion accion-secundaria" (click)="editar(p)" [disabled]="ocupado()">Editar</button> }
+                </div></td>
+              </tr>
+            } @empty {
+              @if (!cargando()) { <tr><td colspan="5" class="p-4 text-slate-600">No hay productos para esta búsqueda.</td></tr> }
+            }
+          </tbody>
+        </table>
+      </div>
+    </section>
+  } @else {
+    <section aria-label="Filtros del kardex" class="campos-factura grid gap-3 rounded-xl border border-slate-200 bg-white p-4 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)]">
+      <label class="grid gap-1 text-sm">Producto
+        <select [ngModel]="productoId()" (ngModelChange)="seleccionar($event)" [disabled]="cargando()" class="rounded-lg border border-slate-300 bg-white p-2.5">
+          <option value="">Selecciona un producto</option>
+          @for (p of catalogo(); track p.id) { <option [value]="p.id">{{ p.codigo }} · {{ p.nombre }}{{ p.activo ? '' : ' (inactivo)' }}</option> }
+        </select>
+      </label>
+      <label class="grid gap-1 text-sm">Desde
+        <input type="date" [ngModel]="desde()" (ngModelChange)="desde.set($event)" class="rounded-lg border border-slate-300 bg-white p-2.5" />
+      </label>
+      <label class="grid gap-1 text-sm">Hasta
+        <input type="date" [ngModel]="hasta()" (ngModelChange)="hasta.set($event)" class="rounded-lg border border-slate-300 bg-white p-2.5" />
+      </label>
+    </section>
+    @if (cargandoKardex()) { <p role="status" class="text-sm text-slate-600">Cargando movimientos…</p> }
+    @if (kardex(); as k) {
+      <section aria-label="Movimientos del kardex" class="overflow-hidden rounded-xl border border-slate-200 bg-white">
+        <div class="grid gap-3 border-b border-slate-200 bg-slate-50/70 p-4 sm:grid-cols-2 xl:grid-cols-4">
+          <div class="rounded-lg border border-slate-200 bg-white p-3">
+            <p class="text-sm text-slate-600">Existencia total</p>
+            <p class="text-xl font-semibold" [class.text-red-800]="+k.existencias < 0">{{ k.existencias | number:'1.0-6' }} <span class="text-sm font-medium">({{ k.producto.unidad }})</span></p>
+          </div>
+          <div class="rounded-lg border border-slate-200 bg-white p-3">
+            <p class="text-sm text-slate-600">Valor de la existencia</p>
+            <p class="text-xl font-semibold">{{ (k.valorExistencias | currency:'USD':'code') ?? '—' }}</p>
+          </div>
+          <div class="rounded-lg border border-slate-200 bg-white p-3">
+            <p class="text-sm text-slate-600">Costo promedio unitario</p>
+            <p class="text-xl font-semibold">{{ (k.costoPromedio | currency:'USD':'code':'1.2-6') ?? '—' }}</p>
+          </div>
+          <div class="rounded-lg border border-slate-200 bg-white p-3">
+            <p class="text-sm text-slate-600">Costo de venta neto acumulado</p>
+            <p class="text-xl font-semibold">{{ (k.costoVentaNeto | currency:'USD':'code') ?? '—' }}</p>
+          </div>
+        </div>
+        @if (k.pendienteDesde) {
+          <p role="status" class="border-b border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+            Valoración pendiente desde el asiento #{{ k.pendienteDesde }}. Revisa las existencias previas y el vínculo con el documento original.
+          </p>
+        }
+        <div class="overflow-x-auto">
+          <table class="w-full whitespace-nowrap text-left text-sm">
+            <thead class="bg-slate-50 text-slate-700"><tr>
+              <th scope="col" class="p-3">Fecha</th><th scope="col" class="p-3">Movimiento</th>
+              <th scope="col" class="p-3">Factura y asiento</th>
+              <th scope="col" class="p-3 text-right">Entrada</th><th scope="col" class="p-3 text-right">Salida</th>
+              <th scope="col" class="p-3 text-right">Saldo</th>
+              <th scope="col" class="p-3 text-right">Costo unitario</th>
+              <th scope="col" class="p-3 text-right">Valor movimiento</th>
+              <th scope="col" class="p-3 text-right">Valor saldo</th>
+              <th scope="col" class="p-3 text-right">Costo de venta</th>
+            </tr></thead>
+            <tbody>
+              @for (m of movimientos(); track m.asientoId + ':' + m.indice) {
+                <tr class="border-t border-slate-100">
+                  <td class="p-3">{{ m.fecha | date:'dd/MM/yyyy':'UTC' }}</td>
+                  <th scope="row" class="p-3 font-medium">{{ etiquetas[m.tipo] }}</th>
+                  <td class="p-3">{{ m.documento }} · #{{ m.numeroAsiento }} @if (m.referencia) { · {{ m.referencia }} }<span class="block text-xs text-slate-600">Línea {{ m.indice + 1 }}</span></td>
+                  <td class="p-3 text-right tabular-nums">{{ +m.entrada ? (m.entrada | number:'1.0-6') : '—' }}</td>
+                  <td class="p-3 text-right tabular-nums">{{ +m.salida ? (m.salida | number:'1.0-6') : '—' }}</td>
+                  <td class="p-3 text-right font-semibold tabular-nums" [class.text-red-800]="+m.saldo < 0">{{ m.saldo | number:'1.0-6' }}</td>
+                  <td class="p-3 text-right tabular-nums">{{ (m.costoUnitario | currency:'USD':'code':'1.2-6') ?? '—' }}</td>
+                  <td class="p-3 text-right tabular-nums">{{ (m.valorMovimiento | currency:'USD':'code') ?? '—' }}</td>
+                  <td class="p-3 text-right font-semibold tabular-nums">{{ (m.valorSaldo | currency:'USD':'code') ?? '—' }}</td>
+                  <td class="p-3 text-right tabular-nums">{{ (m.costoVenta | currency:'USD':'code') ?? '—' }}</td>
+                </tr>
+              } @empty {
+                <tr><td colspan="10" class="p-4 text-slate-600">No hay movimientos para este período.</td></tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </section>
+    }
+
+    @if (puedeEscribir() && activos().length) {
+      <details class="rounded-xl border border-slate-200 bg-white p-4">
+        <summary class="cursor-pointer font-semibold text-slate-900">Vincular una factura ya registrada</summary>
+        <p class="mt-3 text-sm text-slate-600">Busca la factura y asigna productos a sus líneas de mercadería. La asignación también se aplica a las devoluciones de esas líneas y queda registrada en Auditoría.</p>
+        <form (ngSubmit)="buscarFactura()" class="campos-factura mt-3 flex flex-wrap items-end gap-2">
+          <label class="grid w-full max-w-xs gap-1 text-sm">Número de factura
+            <input name="numeroFactura" [(ngModel)]="numero" required placeholder="001-001-000000001" class="rounded-lg border border-slate-300 p-2.5" />
+          </label>
+          <button type="submit" class="accion accion-secundaria" [disabled]="ocupado() || !numero.trim()">Buscar factura</button>
+        </form>
+
+        @if (facturas(); as lista) {
+          @if (!lista.length) { <p class="mt-3 text-sm text-slate-600">No se encontraron facturas confirmadas con ese número.</p> }
+          @else {
+            <fieldset [disabled]="ocupado()" class="campos-factura mt-3 space-y-3">
+              <label class="grid max-w-xl gap-1 text-sm">Factura encontrada
+                <select [ngModel]="facturaId()" (ngModelChange)="elegirFactura($event)" class="rounded-lg border border-slate-300 bg-white p-2.5">
+                  <option value="">Selecciona una factura</option>
+                  @for (f of lista; track f.id) {
+                    <option [value]="f.id">{{ etiquetas[f.tipo] }} · {{ f.tercero }} · #{{ f.numeroAsiento }} · {{ f.ambiente === 1 ? 'Pruebas' : 'Producción' }}</option>
+                  }
+                </select>
+              </label>
+              @if (factura(); as f) {
+                <label class="grid max-w-xl gap-1 text-sm">Línea de la factura
+                  <select [ngModel]="indice()" (ngModelChange)="indice.set($event)" class="rounded-lg border border-slate-300 bg-white p-2.5">
+                    <option [ngValue]="null">Selecciona una línea</option>
+                    @for (l of f.lineas; track $index) {
+                      @let codigo = vinculado($index);
+                      <option [ngValue]="$index" [disabled]="!!codigo">{{ $index + 1 }} · {{ l.descripcion }} · Cantidad {{ l.cantidad | number:'1.0-6' }}{{ codigo ? ' · ' + codigo : '' }}</option>
+                    }
+                  </select>
+                </label>
+                <label class="grid max-w-xl gap-1 text-sm">Producto para vincular
+                  <select [(ngModel)]="productoVinculado" class="rounded-lg border border-slate-300 bg-white p-2.5">
+                    <option value="">Selecciona un producto activo</option>
+                    @for (p of activos(); track p.id) { <option [value]="p.id">{{ p.codigo }} · {{ p.nombre }} ({{ p.unidad }})</option> }
+                  </select>
+                </label>
+                <button type="button" class="accion accion-principal" [disabled]="indice() === null || !productoVinculado" (click)="vincular()">Vincular línea</button>
+              }
+            </fieldset>
+          }
+        }
+      </details>
+    }
+  }
+</div>

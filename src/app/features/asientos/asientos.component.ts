@@ -188,7 +188,12 @@ export class AsientosComponent implements AfterViewInit, AfterViewChecked {
   );
 
   private readonly ruta = inject(ActivatedRoute, { optional: true });
-  readonly visitaMayor = signal<{ numero: string; fecha: string; cuenta: string; desde: string; hasta: string; centroCosto: string | null } | null>(null);
+  readonly visitaAsiento = signal<{
+    numero: string;
+    fecha: string;
+    origen?: 'formulario-103' | 'activos-fijos';
+    mayor?: { cuenta: string; desde: string; hasta: string; centroCosto: string | null };
+  } | null>(null);
 
   readonly puedeCrear = computed(() => puedeEditar(this.auth.usuario(), 'asientos.crear', this.reloj.ahora()));
 
@@ -202,14 +207,14 @@ export class AsientosComponent implements AfterViewInit, AfterViewChecked {
 
   readonly asientosFiltrados = computed(() => {
     let lista = this.asientos();
+    const visita = this.visitaAsiento();
 
-    if (!this.mostrarHistorico()) {
+    if (!this.mostrarHistorico() && (!visita || visita.mayor)) {
       lista = lista.filter(
         (a) => a.estado !== 'ANULADO' && a.origen !== 'REVERSION',
       );
     }
 
-    const visita = this.visitaMayor();
     if (visita) lista = lista.filter((asiento) => String(asiento.numero) === visita.numero);
 
     const filtro = this.filtroRevisado();
@@ -409,6 +414,14 @@ export class AsientosComponent implements AfterViewInit, AfterViewChecked {
   constructor() {
     this.aplicarPrefillBanco();
     const params = this.ruta?.snapshot.queryParamMap;
+    if (!this.prefillBanco() && this.puedeCrear()) {
+      const operacion = params?.get('prepararVenta') === '1' ? 'VENTA' :
+        params?.get('prepararCompra') === '1' ? 'COMPRA' : null;
+      if (operacion) {
+        this.form.controls.tipoOperacion.setValue(operacion);
+        this.valores.set(this.snapshot());
+      }
+    }
     if (!this.prefillBanco() && params?.get('prepararAjuste') === '1') {
       const cuentaAjuste = params.get('ajusteCuenta') ?? '';
       const fechaAjuste = params.get('ajusteFecha');
@@ -422,10 +435,17 @@ export class AsientosComponent implements AfterViewInit, AfterViewChecked {
     const cuenta = params?.get('cuenta');
     const desde = params?.get('desde') ?? null;
     const hasta = params?.get('hasta') ?? null;
-    if (numero && /^\d+$/.test(numero) && cuenta && esFechaIso(fecha) && esFechaIso(desde) && esFechaIso(hasta)) {
-      this.visitaMayor.set({ numero, fecha, cuenta, desde, hasta, centroCosto: params?.get('centroCosto') ?? null });
-      this.fechaDesde.set(fecha);
-      this.fechaHasta.set(fecha);
+    if (numero && /^\d+$/.test(numero) && esFechaIso(fecha)) {
+      if (cuenta && esFechaIso(desde) && esFechaIso(hasta)) {
+        this.visitaAsiento.set({ numero, fecha, mayor: { cuenta, desde, hasta, centroCosto: params?.get('centroCosto') ?? null } });
+      } else {
+        const origen = params?.get('origen');
+        if (origen === 'formulario-103' || origen === 'activos-fijos') this.visitaAsiento.set({ numero, fecha, origen });
+      }
+      if (this.visitaAsiento()) {
+        this.fechaDesde.set(fecha);
+        this.fechaHasta.set(fecha);
+      }
     }
     this.cargarAsientos();
     this.cargarCuentas();
@@ -438,7 +458,7 @@ export class AsientosComponent implements AfterViewInit, AfterViewChecked {
     this.auth.empresaCambiando$.pipe(takeUntilDestroyed()).subscribe(() => {
       this.limpiarVistaAjuste();
       if (this.claseAsiento() === 'AJUSTE') this.resetFormulario();
-      this.visitaMayor.set(null);
+      this.visitaAsiento.set(null);
       this.fechaDesde.set(null);
       this.fechaHasta.set(null);
       this.filtroRevisado.set('todos');
@@ -805,7 +825,7 @@ export class AsientosComponent implements AfterViewInit, AfterViewChecked {
       .subscribe({
         next: (asientos) => {
           this.asientos.set(asientos);
-          const visita = this.visitaMayor();
+          const visita = this.visitaAsiento();
           if (visita) {
             const asiento = asientos.find((fila) => String(fila.numero) === visita.numero);
             if (asiento) this.expandidos.set(new Set([asiento.id]));

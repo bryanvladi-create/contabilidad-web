@@ -17,7 +17,11 @@ import { ESCENARIOS, EscenarioSri, EstadoSri, SriService } from './sri.service';
         <p class="mt-1 text-sm text-slate-600">Consulta tus auxiliares tributarios y prueba el procesamiento de comprobantes ficticios.</p>
       </header>
 
-      <div class="grid gap-3 sm:grid-cols-2">
+      <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <a routerLink="/formulario-103" class="rounded-xl border border-slate-200 bg-white p-4 hover:border-sky-600">
+          <span class="font-semibold text-slate-900">Renta / Formulario 103</span>
+          <span class="mt-1 block text-sm text-slate-600">Consulta el borrador mensual de retenciones de Renta emitidas.</span>
+        </a>
         <a routerLink="/formulario-104" class="rounded-xl border border-slate-200 bg-white p-4 hover:border-sky-600">
           <span class="font-semibold text-slate-900">IVA / Formulario 104</span>
           <span class="mt-1 block text-sm text-slate-600">Consulta el IVA, los comprobantes y la compensación contable.</span>

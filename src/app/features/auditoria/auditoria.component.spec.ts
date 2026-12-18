@@ -111,6 +111,24 @@ describe('AuditoriaComponent · fecha contable', () => {
     expect(filas).toContain('Creado en ' + c.fechaHora(creadoEn).slice(0, -3));
     expect(dom(f).textContent).toContain(c.fechaHora(creadoEn));
   });
+
+  it.each([
+    ['12', 'COMPRA', '2026-12-16', '16/12/2026'],
+    ['13', 'VENTA', '2026-12-14', '14/12/2026'],
+  ])('asiento #%s de devolución %s conserva el día contable', async (numeroAsiento, tipo, dia, esperado) => {
+    const creadoEn = '2026-12-14T21:45:45.000Z';
+    const f = await montar([evento('1', U_ANA, null, {
+      tablaAfectada: 'devoluciones', accion: 'INSERT', creadoEn,
+      estadoNuevo: { numeroAsiento, tipo, fecha: dia + 'T00:00:00.000Z', creadoEn },
+    })]);
+    f.componentInstance.toggleDetalle('1');
+    f.detectChanges();
+
+    const filas = Array.from(dom(f).querySelectorAll('tr'))
+      .map(fila => Array.from(fila.cells, celda => celda.textContent?.trim()).join(' '));
+    expect(filas).toContain('Fecha ' + esperado);
+    expect(filas).toContain('Creado en ' + f.componentInstance.fechaHora(creadoEn).slice(0, -3));
+  });
 });
 
 it('muestra el asiento anulado, el motivo completo y el número de reversión', async () => {

@@ -34,12 +34,13 @@ function planas(f: ReturnType<typeof montar>): string[] {
 }
 
 const CONTABILIDAD = 'Contabilidad[Plan de cuentas, Libro diario, Libro mayor, Períodos contables]';
-const REPORTES = 'Reportes[Balance de comprobación, Estados financieros, Notas por período]';
+const REPORTES = 'Reportes[Balance de comprobación, Estados financieros, Notas por período, Compras, Ventas, Antigüedad de saldos]';
 const TERCEROS = 'Terceros[Clientes, Proveedores]';
-const SRI = 'SRI[Centro SRI, IVA / Formulario 104, Retenciones]';
+const SRI = 'SRI[Centro SRI, Renta / Formulario 103, IVA / Formulario 104, Retenciones]';
 const BANCOS = 'Bancos[Conciliación bancaria]';
 const NOMINA = 'Nómina[Rol de pagos]';
-const BASE = ['Panel de control', CONTABILIDAD, REPORTES, TERCEROS];
+const OPERACIONES = 'Operaciones[Compras, Ventas, Devoluciones]';
+const BASE = ['Panel de control', CONTABILIDAD, REPORTES, TERCEROS, OPERACIONES, 'Inventario[Productos, Kardex, Contabilización]', 'Configuración[Formas de pago]'];
 const vigente = () => ({ vigente: true, expiraEn: new Date(Date.now() + 30 * 60_000).toISOString() });
 const vencido = () => ({ vigente: true, expiraEn: new Date(Date.now() - 60_000).toISOString() });
 
@@ -49,23 +50,23 @@ describe('Menú lateral — filtrado por rol, permiso temporal y empresa', () =>
 
   it('CONTADOR: contabilidad completa con conciliación y terceros; sin gestión ni auditoría', () => {
     expect(etiquetas(montar({ rol: 'CONTADOR' }))).toEqual([
-      ...BASE, BANCOS, NOMINA, SRI,
+      ...BASE, BANCOS, NOMINA, SRI, 'Ayuda',
     ]);
   });
 
   it('ADMIN: sin conciliación; con gestión de la empresa y auditoría', () => {
     expect(etiquetas(montar({ rol: 'ADMIN' }))).toEqual([
-      ...BASE, NOMINA, SRI, 'Auditoría', 'Gestión[Usuarios, Responsables de informes]',
+      ...BASE, NOMINA, SRI, 'Auditoría', 'Gestión[Usuarios, Responsables de informes]', 'Ayuda',
     ]);
   });
 
   it.each([['AUDITOR'], ['AUDITOR_INTERNO'], ['AUDITOR_EXTERNO']])('%s: consulta y auditoría; sin conciliación ni gestión', (rol) => {
-    expect(etiquetas(montar({ rol }))).toEqual([...BASE, SRI, 'Auditoría']);
+    expect(etiquetas(montar({ rol }))).toEqual([...BASE, SRI, 'Auditoría', 'Ayuda']);
   });
 
   it('LECTURA: ve todas las pantallas de consulta y ninguna opción de gestión o auditoría', () => {
     expect(etiquetas(montar({ rol: 'LECTURA' }))).toEqual([
-      ...BASE, SRI,
+      ...BASE, SRI, 'Ayuda',
     ]);
   });
 
@@ -112,7 +113,7 @@ describe('Menú lateral — filtrado por rol, permiso temporal y empresa', () =>
     it('con empresa: ve todo, incluidas la administración global, la auditoría y la conciliación', () => {
       expect(etiquetas(montar({ rol: null, superadmin: true }))).toEqual([
         ...BASE, BANCOS, NOMINA, SRI,
-        'Auditoría', 'Gestión[Empresas, Usuarios, Responsables de informes, Superadmins]',
+        'Auditoría', 'Gestión[Empresas, Usuarios, Responsables de informes, Superadmins]', 'Ayuda',
       ]);
     });
 

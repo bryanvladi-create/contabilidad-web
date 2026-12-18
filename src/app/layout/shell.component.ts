@@ -120,6 +120,7 @@ type ItemMenu = ItemLink | ItemGrupo;
                         @case ('Contabilidad') { <path d="M5 4h14v16H5zM9 8h6m-6 4h6m-6 4h3" /> }
                         @case ('Reportes') { <path d="M4 4v16h16M8 16v-5m5 5V7m5 9v-7" /> }
                         @case ('Terceros') { <path d="M8 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6Zm-5 8v-1a5 5 0 0 1 10 0v1m3-13a3 3 0 0 1 0 6m1 2a4 4 0 0 1 4 4v1" /> }
+                        @case ('Operaciones') { <path d="M4 7h16v12H4zM9 7V4h6v3M4 11h16" /> }
                         @case ('Bancos') { <path d="m3 8 9-5 9 5M4 10h16M6 10v7m6-7v7m6-7v7M3 20h18" /> }
                         @case ('Nómina') { <path d="M3 7h18v12H3zM9 7V4h6v3M3 12h18m-10 0v2h2v-2" /> }
                         @case ('SRI') { <path d="M12 3l8 3v5c0 5-3 8-8 10-5-2-8-5-8-10V6l8-3Zm-3 9 2 2 4-4" /> }
@@ -309,7 +310,7 @@ export class ShellComponent {
 
   private readonly ahora = signal(Date.now());
 
-  private readonly gruposColapsados = signal(new Set(['Reportes', 'Terceros', 'Bancos', 'Nómina', 'SRI', 'Gestión']));
+  private readonly gruposColapsados = signal(new Set(['Reportes', 'Terceros', 'Operaciones', 'Bancos', 'Nómina', 'SRI', 'Gestión']));
 
   /** true si es superadmin y todavía no eligió/creó ninguna empresa. */
   readonly sinEmpresaActiva = computed(
@@ -335,16 +336,27 @@ export class ShellComponent {
       this.enlace('Libro diario', '/libro-diario'),
       this.enlace('Libro mayor', '/libro-mayor'),
       this.enlace('Períodos contables', '/periodos-contables'),
+      this.enlace('Activos Fijos', '/activos-fijos'),
     ]),
     this.grupo('Reportes', [
       this.enlace('Balance de comprobación', '/balance-comprobacion'),
       this.enlace('Estados financieros', '/estados-financieros'),
       this.enlace('Notas por período', '/notas-periodo'),
+      this.enlace('Compras', '/reportes/compras'),
+      this.enlace('Ventas', '/reportes/ventas'),
+      this.enlace('Antigüedad de saldos', '/reportes/antiguedad'),
     ]),
     this.grupo('Terceros', [
       this.enlace('Clientes', '/clientes'),
       this.enlace('Proveedores', '/proveedores'),
     ]),
+    this.grupo('Operaciones', [this.enlace('Compras', '/compras'), this.enlace('Ventas', '/ventas'), this.enlace('Devoluciones', '/devoluciones')]),
+    this.grupo('Inventario', [
+      this.enlace('Productos', '/inventario/productos'),
+      this.enlace('Kardex', '/inventario/kardex'),
+      this.enlace('Contabilización', '/inventario/contabilizacion'),
+    ]),
+    this.grupo('Configuración', [this.enlace('Formas de pago', '/configuracion/formas-pago')]),
     this.grupo('Bancos', [
       this.enlace('Conciliación bancaria', '/conciliacion-bancaria', {
         rolesPermitidos: ['CONTADOR'], permiteExtra: true,
@@ -357,6 +369,7 @@ export class ShellComponent {
     ]),
     this.grupo('SRI', [
       this.enlace('Centro SRI', '/sri'),
+      this.enlace('Renta / Formulario 103', '/formulario-103'),
       this.enlace('IVA / Formulario 104', '/formulario-104'),
       this.enlace('Retenciones', '/retenciones'),
     ]),
@@ -371,6 +384,7 @@ export class ShellComponent {
       }),
       this.enlace('Superadmins', '/admin/superadmins', { soloSuperadmin: true }),
     ], false),
+    this.enlace('Ayuda', '/ayuda', { requiereEmpresa: true }),
   ];
 
   private enlace(etiqueta: string, ruta: string, acceso: Partial<Pick<ItemLink,

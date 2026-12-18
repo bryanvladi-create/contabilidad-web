@@ -1,0 +1,150 @@
+<div class="space-y-4">
+  <header class="flex flex-wrap items-start justify-between gap-3">
+    <div>
+      <h1 class="text-xl font-semibold text-slate-900">Devoluciones</h1>
+      <p class="mt-1 text-sm text-slate-600">Devuelve líneas de una factura de compra o venta y consulta el ajuste contable.</p>
+    </div>
+    @if (puedeRegistrar() && !editor() && !cargando() && !errorCarga()) {
+      <button type="button" (click)="abrir()" class="accion accion-principal">Nueva devolución</button>
+    }
+  </header>
+
+  @if (aviso()) { <p role="status" class="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-900">{{ aviso() }}</p> }
+  @if (error()) { <p role="alert" class="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">{{ error() }}</p> }
+  @if (cargando()) { <p role="status" class="text-sm text-slate-600">Cargando devoluciones…</p> }
+  @if (errorCarga()) {
+    <div role="alert" class="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-800">
+      No se pudieron cargar las devoluciones. Comprueba que la API use el esquema SQL 2.2.7.
+      <button type="button" class="accion accion-secundaria ml-2" (click)="actualizar()">Reintentar</button>
+    </div>
+  }
+  @if (editor()) {
+    <form #confirmacion="ngForm" (ngSubmit)="guardar()" class="space-y-4 rounded-xl border border-slate-200 bg-white p-4 sm:p-5">
+      <h2 class="font-semibold text-slate-900">Nueva devolución</h2>
+      <fieldset [disabled]="ocupado()" class="campos-factura grid gap-4 md:grid-cols-3">
+        <label class="grid gap-1 text-sm">Tipo de factura
+          <select [ngModel]="tipo()" (ngModelChange)="cambiarTipo($event)" name="tipo" class="rounded-lg border border-slate-300 bg-white p-2">
+            <option value="COMPRA">Compra</option><option value="VENTA">Venta</option>
+          </select>
+        </label>
+        <label class="grid gap-1 text-sm md:col-span-2">Factura original
+          <select [ngModel]="facturaId()" (ngModelChange)="seleccionar($event)" name="factura"
+                  class="rounded-lg border border-slate-300 bg-white p-2" required>
+            <option value="">Selecciona una factura</option>
+            @for (f of facturas(); track f.id) {
+              <option [value]="f.id">{{ f.numero }} · {{ tercero(f) }} · {{ f.ambiente === 1 ? 'Pruebas' : 'Producción' }}</option>
+            }
+          </select>
+        </label>
+      </fieldset>
+
+      @if (documento(); as doc) {
+        <div class="rounded-xl border border-slate-200">
+          <div class="flex flex-wrap justify-between gap-2 px-4 py-3 text-sm">
+            <h3 class="font-semibold">Líneas de la factura</h3>
+            <span>Saldo vigente {{ doc.saldo | currency:'USD':'code':'1.2-2' }}</span>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full min-w-[30rem] text-left text-sm">
+              <thead class="bg-slate-100 text-slate-700"><tr>
+                <th scope="col" class="p-3">Concepto</th><th scope="col" class="p-3">Disponible</th>
+                <th scope="col" class="p-3">Cantidad a devolver</th>
+              </tr></thead>
+              <tbody class="divide-y divide-slate-100">
+                @for (linea of doc.lineas; track linea.indice) {
+                  <tr>
+                    <td class="p-3">{{ linea.descripcion }}</td>
+                    <td class="p-3 tabular-nums">{{ linea.disponible }}</td>
+                    <td class="p-3">
+                      <input type="text" inputmode="decimal" [attr.aria-label]="'Cantidad a devolver, línea ' + (linea.indice + 1)"
+                        [name]="'cantidad' + linea.indice" [ngModel]="cantidades[linea.indice] || ''"
+                        (ngModelChange)="cantidad(linea.indice, $event)"
+                        [disabled]="ocupado() || linea.disponible <= 0" placeholder="0"
+                        class="w-full max-w-36 rounded-lg border border-slate-300 p-2 disabled:bg-slate-100" />
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <fieldset [disabled]="ocupado()" class="campos-factura grid gap-4 md:grid-cols-3">
+          <label class="grid gap-1 text-sm">Fecha de devolución
+            <input name="fecha" type="date" [(ngModel)]="fecha" [min]="doc.ultimaFecha" required class="rounded-lg border border-slate-300 p-2" />
+          </label>
+          <label class="grid gap-1 text-sm">Motivo
+            <input name="motivo" [(ngModel)]="motivo" required minlength="4" maxlength="300" class="rounded-lg border border-slate-300 p-2" />
+          </label>
+          <label class="grid gap-1 text-sm">Nota de crédito o referencia
+            <input name="referencia" [(ngModel)]="referencia" maxlength="49" class="rounded-lg border border-slate-300 p-2" />
+          </label>
+        </fieldset>
+      }
+
+      @if (vista(); as calculo) {
+        <div class="space-y-3 rounded-xl border border-sky-200 bg-sky-50 p-4 text-sm text-sky-950" role="status">
+          <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <div>Importe devuelto<strong class="block">{{ calculo.total | currency:'USD':'code':'1.2-2' }}</strong></div>
+            <div>Aplicado al saldo<strong class="block">{{ calculo.aplicadoSaldo | currency:'USD':'code':'1.2-2' }}</strong></div>
+            <div>{{ tipo() === 'COMPRA' ? 'Reembolso recibido' : 'Reembolso al cliente' }}<strong class="block">{{ calculo.reembolso | currency:'USD':'code':'1.2-2' }}</strong></div>
+            <div>Saldo después de devolver<strong class="block">{{ calculo.saldoNuevo | currency:'USD':'code':'1.2-2' }}</strong></div>
+          </div>
+          @if (calculo.reembolso > 0) {
+            <label class="grid max-w-lg gap-1">Cuenta de Caja o Bancos del reembolso
+              <select name="cuenta" [(ngModel)]="cuenta" required [disabled]="ocupado()" class="min-w-0 rounded-lg border border-sky-300 bg-white p-2">
+                <option value="">Selecciona una cuenta</option>
+                @for (c of cuentas(); track c.id) { <option [value]="c.id">{{ c.codigo }} · {{ c.nombre }}</option> }
+              </select>
+            </label>
+          }
+        </div>
+      }
+
+      <div class="flex flex-wrap justify-end gap-2 border-t border-slate-200 pt-3">
+        <button type="button" class="accion accion-secundaria" (click)="cerrar()" [disabled]="ocupado()">Cancelar</button>
+        <button type="button" class="accion accion-secundaria" (click)="calcular()"
+                [disabled]="!documento() || !tieneCantidades || ocupado()">Calcular devolución</button>
+        <button type="submit" class="accion accion-principal" [disabled]="!vista() || confirmacion.invalid || ocupado()">
+          Registrar devolución y asiento
+        </button>
+      </div>
+    </form>
+  }
+  @if (!cargando() && !errorCarga()) {
+    <section aria-label="Historial de devoluciones" class="space-y-3">
+      <div class="grid gap-3 rounded-xl border border-slate-200 bg-white p-4 sm:grid-cols-2">
+        <label class="grid gap-1 text-sm">Buscar devolución
+          <input type="search" [value]="busqueda()" (input)="busqueda.set($any($event.target).value)"
+            placeholder="Factura, asiento, motivo o referencia" class="rounded-lg border border-slate-300 p-2" />
+        </label>
+        <label class="grid gap-1 text-sm">Filtrar por operación
+          <select [value]="filtro()" (change)="filtro.set($any($event.target).value)"
+            class="rounded-lg border border-slate-300 bg-white p-2">
+            <option value="">Todas</option><option value="COMPRA">Compra</option><option value="VENTA">Venta</option>
+          </select>
+        </label>
+      </div>
+      @for (d of lista(); track d.id) {
+        <details class="rounded-xl border border-slate-200 bg-white">
+          <summary class="cursor-pointer px-4 py-3">
+            <strong>{{ d.tipo === 'COMPRA' ? 'Compra' : 'Venta' }} {{ d.factura }}</strong>
+            <span class="mx-2 text-sm text-slate-600">{{ d.fecha | date:'dd/MM/yyyy':'UTC' }} · Asiento #{{ d.numeroAsiento }}</span>
+            <span class="text-sm font-semibold text-institucional">{{ d.total | currency:'USD':'code':'1.2-2' }}</span>
+          </summary>
+          <div class="space-y-2 border-t border-slate-200 px-4 py-3 text-sm">
+            <p>{{ d.motivo }} @if (d.referencia) { · {{ d.referencia }} }</p>
+            <p>Aplicado al saldo {{ d.aplicadoSaldo | currency:'USD':'code':'1.2-2' }} · Reembolso {{ d.reembolso | currency:'USD':'code':'1.2-2' }}</p>
+            <ul>
+              @for (l of d.lineas; track l.indice) {
+                <li>{{ l.cantidad }} × {{ l.descripcion }} · Base {{ l.base | currency:'USD':'code':'1.2-2' }} · IVA {{ l.iva | currency:'USD':'code':'1.2-2' }}</li>
+              }
+            </ul>
+            <a routerLink="/libro-diario" class="text-sky-800 underline">Ir al Libro Diario</a>
+          </div>
+        </details>
+      } @empty {
+        <p class="rounded-xl border border-slate-200 bg-white p-4 text-sm text-slate-600">No hay devoluciones para estos filtros.</p>
+      }
+    </section>
+  }
+</div>
