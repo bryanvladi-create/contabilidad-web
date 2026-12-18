@@ -1,3 +1,4 @@
+import { TARIFAS_XML_SRI } from '../operaciones/catalogo-fiscal-sri';
 import { SriService } from '../sri/sri.service';
 import { XmlFirmadoPruebaComponent } from '../operaciones/xml-firmado-prueba.component';
 import { AbonoFactura, HistorialAbonosComponent } from '../operaciones/historial-abonos.component';
@@ -18,6 +19,7 @@ import { PlanCuenta, PlanCuentasService } from '../plan-cuentas/plan-cuentas.ser
 import { Cliente, ClientesService } from '../clientes/clientes.service';
 interface LineaVenta {
   productoId?: string;
+  codigoIvaSri?: string;
   descripcion: string;
   cantidad: string;
   base: number;
@@ -52,7 +54,7 @@ interface Factura {
 }
 const lineaVacia = (): LineaVenta => ({ descripcion: '', cantidad: '1', base: 0, iva: 0 });
 const hoy = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Guayaquil', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
-const nuevo = () => ({ clienteId: '', numero: '', ambiente: 2, autorizacion: '', fecha: hoy(), vencimiento: '',
+const nuevo = () => ({ clienteId: '', numero: '', serieSri: '001-001', ambiente: 2, autorizacion: '', fecha: hoy(), vencimiento: '',
   descripcion: '', cuentaVentaId: '', cuentaCxCId: '', cuentaIvaId: '', lineas: [lineaVacia()] });
 
 @Component({
@@ -77,6 +79,9 @@ export class FacturasVentaComponent {
   private readonly url = API_URL + '/ventas';
 
   readonly firmaXml = signal(false);
+  readonly tarifasSri = TARIFAS_XML_SRI;
+  secuencialAutomatico = false;
+  private operacionFiscal = '';
   readonly puedeRegistrar = computed(() => puedeEditar(this.auth.usuario(), 'asientos.crear', this.reloj.ahora()));
   readonly facturas = signal<Factura[]>([]);
   readonly clientes = signal<Cliente[]>([]);
@@ -168,6 +173,8 @@ export class FacturasVentaComponent {
     this.cerrar();
     this.mensaje.set('');
     this.factura = nuevo();
+    this.secuencialAutomatico = false;
+    this.operacionFiscal = crypto.randomUUID();
     this.editor.set(true);
   }
 
@@ -186,14 +193,26 @@ export class FacturasVentaComponent {
 
   guardar(): void {
     if (!this.editor() || this.guardando() || !this.puedeRegistrar()) return;
-    const { autorizacion, vencimiento, cuentaIvaId, ...factura } = this.factura;
+    const { autorizacion, vencimiento, cuentaIvaId, numero, serieSri, ...factura } = this.factura;
+    const automatico = this.secuencialAutomatico && factura.ambiente === 1 && this.firmaXml();
     this.enviar(this.http.post<Factura>(this.url, {
-      ...factura, lineas: factura.lineas.map(({ productoId, ...linea }) => ({ ...linea, ...(productoId && { productoId }) })),
+      ...factura, ...(automatico ? { serieSri, operacionId: this.operacionFiscal } : { numero }), lineas: factura.lineas.map(({ productoId, ...linea }) => ({ ...linea, ...(productoId && { productoId }) })),
       total: this.total,
-      ...(autorizacion.trim() && { autorizacion: autorizacion.trim() }),
+      ...(!automatico && autorizacion.trim() && { autorizacion: autorizacion.trim() }),
       ...(vencimiento && { vencimiento }), ...(this.iva && cuentaIvaId && { cuentaIvaId }),
     }), f => 'Factura registrada. Asiento #' + f.numeroAsiento + '.');
   }
+
+  calcularIvaFiscal(linea: LineaVenta) {
+    const tarifa = this.tarifasSri.find(opcion => opcion.codigo === linea.codigoIvaSri);
+    if (tarifa) linea.iva = Math.round(Math.round((linea.base ?? 0) * 100) * tarifa.tarifa / 100) / 100;
+  }
+
+  plazoFiscal(factura: Factura): number {
+    return factura.vencimiento ? (Date.parse(factura.vencimiento) - Date.parse(factura.fecha)) / 86_400_000 : 0;
+  }
+
+  totalFiscal(factura: Factura): number { return Number(factura.total); }
 
   abrirCobro(factura: Factura): void {
     this.cerrar();
