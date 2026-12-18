@@ -1,3 +1,5 @@
+import { SriService } from '../sri/sri.service';
+import { XmlFirmadoPruebaComponent } from '../operaciones/xml-firmado-prueba.component';
 import { CurrencyPipe, DatePipe } from '@angular/common';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, signal } from '@angular/core';
@@ -38,6 +40,7 @@ interface Vista {
 interface Devolucion {
   id: string;
   tipo: Tipo;
+  ambienteVenta: number | null;
   factura: string;
   fecha: string;
   motivo: string;
@@ -52,12 +55,13 @@ const hoy = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Guayaqui
 
 @Component({
   selector: 'app-devoluciones',
-  imports: [CurrencyPipe, DatePipe, FormsModule, RouterLink],
+  imports: [XmlFirmadoPruebaComponent, CurrencyPipe, DatePipe, FormsModule, RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './devoluciones.component.html',
   styleUrl: '../compras/facturas-compra.component.css',
 })
 export class DevolucionesComponent {
+  private readonly sri = inject(SriService);
   private readonly http = inject(HttpClient);
   private readonly auth = inject(AuthService);
   private readonly reloj = inject(RelojService);
@@ -68,6 +72,7 @@ export class DevolucionesComponent {
   private version = 0;
   private operacionId = '';
 
+  readonly firmaXml = signal(false);
   readonly puedeRegistrar = computed(() => puedeEditar(this.auth.usuario(), 'asientos.crear', this.reloj.ahora()));
   readonly cargando = signal(true);
   readonly ocupado = signal(false);
@@ -101,6 +106,7 @@ export class DevolucionesComponent {
   constructor() {
     merge(of(undefined), this.recarga, this.auth.empresaCambiando$).pipe(
       switchMap(() => {
+        this.firmaXml.set(false);
         this.cerrar();
         this.cargando.set(true);
         this.errorCarga.set(false);
@@ -109,6 +115,9 @@ export class DevolucionesComponent {
         this.ventas.set([]);
         this.cuentas.set([]);
         return timer(0).pipe(switchMap(() => forkJoin({
+          firmaXml: this.puedeRegistrar() ? this.sri.estadoFirmaXml().pipe(
+            catchError(() => of(null)),
+          ) : of(null),
           lista: this.http.get<Devolucion[]>(this.url),
           compras: this.puedeRegistrar() ? this.http.get<Factura[]>(API_URL + '/compras') : of([] as Factura[]),
           ventas: this.puedeRegistrar() ? this.http.get<Factura[]>(API_URL + '/ventas') : of([] as Factura[]),
@@ -121,6 +130,7 @@ export class DevolucionesComponent {
     ).subscribe(r => {
       this.cargando.set(false);
       if (!r) return;
+      this.firmaXml.set(r.firmaXml?.disponible === true && r.firmaXml.habilitado);
       this.devoluciones.set(r.lista);
       this.compras.set(r.compras);
       this.ventas.set(r.ventas);

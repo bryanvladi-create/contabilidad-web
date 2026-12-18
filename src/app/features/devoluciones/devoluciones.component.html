@@ -139,6 +139,9 @@
                 <li>{{ l.cantidad }} × {{ l.descripcion }} · Base {{ l.base | currency:'USD':'code':'1.2-2' }} · IVA {{ l.iva | currency:'USD':'code':'1.2-2' }}</li>
               }
             </ul>
+            @if (firmaXml() && d.tipo === 'VENTA' && d.ambienteVenta === 1) {
+              <app-xml-firmado-prueba operacion="devoluciones" [documentoId]="d.id" [nombre]="'nota-credito-prueba-asiento-' + d.numeroAsiento" />
+            }
             <a routerLink="/libro-diario" class="text-sky-800 underline">Ir al Libro Diario</a>
           </div>
         </details>
