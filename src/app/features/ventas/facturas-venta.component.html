@@ -29,9 +29,21 @@
               @for (p of clientes(); track p.id) { <option [value]="p.id">{{ p.razonSocial }} · {{ p.identificacion }}</option> }
             </select>
           </label>
+          @if (firmaXml() && factura.ambiente === 1) {
+            <label class="flex items-center gap-2 text-sm lg:col-span-3">
+              <input type="checkbox" name="secuencialAutomatico" [(ngModel)]="secuencialAutomatico" />
+              Asignar secuencial de prueba
+            </label>
+          }
+          @if (firmaXml() && factura.ambiente === 1 && secuencialAutomatico) {
+            <label class="grid gap-1 text-sm lg:col-span-3">Establecimiento y punto de emisión
+              <input name="serieSri" [(ngModel)]="factura.serieSri" required pattern="[0-9]{3}-[0-9]{3}" class="rounded-lg border border-slate-300 p-2" />
+            </label>
+          } @else {
           <label class="grid gap-1 text-sm lg:col-span-3">Número de factura
             <input name="numero" [(ngModel)]="factura.numero" required pattern="[0-9]{3}-[0-9]{3}-[0-9]{9}" placeholder="001-001-000000001" class="rounded-lg border border-slate-300 p-2" />
           </label>
+          }
           <label class="grid gap-1 text-sm lg:col-span-2">Ambiente
             <select name="ambiente" [(ngModel)]="factura.ambiente" class="rounded-lg border border-slate-300 bg-white p-2">
               <option [ngValue]="2">Producción</option><option [ngValue]="1">Pruebas</option>
@@ -110,10 +122,21 @@
                 <input [name]="'cantidad' + i" inputmode="decimal" [(ngModel)]="linea.cantidad" pattern="[0-9]{1,9}(\.[0-9]{1,6})?" required class="rounded-lg border border-slate-300 p-2" />
               </label>
               <label class="grid gap-1 text-sm">Base {{ i + 1 }}
-                <input type="number" [name]="'base' + i" [(ngModel)]="linea.base" min="0" step="0.01" required class="rounded-lg border border-slate-300 p-2" />
+                <input type="number" [name]="'base' + i" [(ngModel)]="linea.base" (ngModelChange)="calcularIvaFiscal(linea)" min="0" step="0.01" required class="rounded-lg border border-slate-300 p-2" />
               </label>
+              @if (firmaXml() && factura.ambiente === 1) {
+                <label class="grid gap-1 text-sm">Código IVA SRI {{ i + 1 }}
+                  <select [name]="'codigoIvaSri' + i" [(ngModel)]="linea.codigoIvaSri" (ngModelChange)="calcularIvaFiscal(linea)"
+                    class="rounded-lg border border-slate-300 p-2">
+                    <option [ngValue]="undefined">Por revisar para XML</option>
+                    @for (tarifa of tarifasSri; track tarifa.codigo) {
+                      <option [value]="tarifa.codigo">{{ tarifa.nombre }}</option>
+                    }
+                  </select>
+                </label>
+              }
               <label class="grid gap-1 text-sm">IVA {{ i + 1 }}
-                <input type="number" [name]="'iva' + i" [(ngModel)]="linea.iva" min="0" step="0.01" required class="rounded-lg border border-slate-300 p-2" />
+                <input type="number" [name]="'iva' + i" [(ngModel)]="linea.iva" [readonly]="firmaXml() && factura.ambiente === 1 && !!linea.codigoIvaSri" min="0" step="0.01" required class="rounded-lg border border-slate-300 p-2" />
               </label>
               @if (factura.lineas.length > 1) {
                 <button type="button" (click)="factura.lineas.splice(i, 1)" class="accion accion-secundaria justify-self-start text-red-800">Quitar línea {{ i + 1 }}</button>
@@ -130,7 +153,7 @@
             @if (!guardando() && (formulario.invalid || total <= 0)) {
               <p id="venta-registro-ayuda" class="mt-1 text-sm text-amber-900">
                 @if (!factura.clienteId) { Selecciona un cliente. }
-                @else if (!factura.numero || formulario.controls['numero']?.invalid) { Escribe el número de factura en formato 001-001-000000001. }
+                @else if (formulario.controls['numero']?.invalid || formulario.controls['serieSri']?.invalid) { Escribe el número de factura en formato 001-001-000000001. }
                 @else if (!factura.fecha) { Indica la fecha de emisión. }
                 @else if (!factura.descripcion.trim()) { Escribe la descripción de la venta. }
                 @else if (!factura.cuentaVentaId) { Selecciona la cuenta de ingresos. }
@@ -258,7 +281,7 @@
             }
             <app-historial-abonos [abonos]="f.cobros" titulo="Cobros" etiquetaImporte="Cobrado en este abono" />
             @if (firmaXml() && f.ambiente === 1) {
-              <app-xml-firmado-prueba operacion="ventas" [documentoId]="f.id" [nombre]="'factura-prueba-' + f.numero" />
+              <app-xml-firmado-prueba operacion="ventas" [documentoId]="f.id" [nombre]="'factura-prueba-' + f.numero" [lineas]="f.lineas" [total]="totalFiscal(f)" [plazo]="plazoFiscal(f)" />
             }
             <a routerLink="/libro-diario" class="text-sky-800 underline">Ir al Libro Diario</a>
           </div>
