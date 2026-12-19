@@ -1,10 +1,31 @@
 import { FormsModule } from '@angular/forms';
 import { FORMAS_XML_SRI, TARIFAS_XML_SRI } from './catalogo-fiscal-sri';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
-import { ChangeDetectionStrategy, Component, DestroyRef, inject, input, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, input, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { finalize } from 'rxjs';
 import { API_URL } from '../../core/api.config';
+
+interface ResultadoLocal {
+  estado: string;
+  mensajes: { identificador: string; mensaje: string; informacionAdicional: string }[];
+  numeroAutorizacion?: string;
+}
+
+interface SeguimientoLocal {
+  recepcion: ResultadoLocal;
+  autorizacion: ResultadoLocal | null;
+}
+
+interface EstadoLocal {
+  firmado: boolean;
+  seguimiento: SeguimientoLocal | null;
+}
+
+const ESTADOS_LOCALES: Record<string, string> = {
+  INCIERTA: 'Incierta', RECIBIDA: 'Recibida', DEVUELTA: 'Devuelta',
+  PENDIENTE: 'Pendiente', AUTORIZADO: 'Autorizada', NO_AUTORIZADO: 'No autorizada',
+};
 
 @Component({
   selector: 'app-xml-firmado-prueba',
@@ -54,6 +75,41 @@ import { API_URL } from '../../core/api.config';
         </div>
       }
       @if (error()) { <p role="alert" class="text-red-800">{{ error() }}</p> }
+      <details #panel class="rounded border border-slate-200 p-3" (toggle)="panel.open && actualizarEstado()">
+        <summary class="cursor-pointer font-medium">Recepción, autorización y RIDE de prueba</summary>
+        <div class="mt-2 space-y-2" aria-live="polite">
+          @if (estadoLocal(); as estado) {
+            <p>Recepción: {{ etiqueta(estado.seguimiento?.recepcion) }}</p>
+            <p>Autorización simulada: {{ etiqueta(estado.seguimiento?.autorizacion) }}</p>
+            @if (estado.seguimiento?.autorizacion?.numeroAutorizacion; as numero) {
+              <p class="break-all">N.º de autorización simulada: {{ numero }}</p>
+            }
+            @for (mensaje of mensajes(); track $index) {
+              <p>{{ mensaje.identificador }} {{ mensaje.mensaje }} {{ mensaje.informacionAdicional }}</p>
+            }
+            @if (!estado.firmado) {
+              <p>Descarga primero el XML firmado de prueba.</p>
+            }
+            <div class="flex flex-wrap gap-2">
+              @if (estado.firmado && !estado.seguimiento) {
+                <button type="button" class="btn-secondary" [disabled]="ocupado() || procesando()"
+                  (click)="procesar('recepcion')">Enviar al simulador local</button>
+              }
+              @if (puedeConsultar()) {
+                <button type="button" class="btn-secondary" [disabled]="procesando()"
+                  (click)="procesar('autorizacion')">Consultar autorización simulada</button>
+              }
+              @if (estado.seguimiento?.autorizacion?.estado === 'AUTORIZADO') {
+                <button type="button" class="btn-secondary" [disabled]="procesando()"
+                  (click)="descargarRide()">Descargar RIDE de prueba</button>
+              }
+            </div>
+          }
+          <button type="button" class="btn-secondary" [disabled]="procesando()"
+            (click)="actualizarEstado()">Actualizar estado</button>
+          @if (errorLocal()) { <p role="alert" class="text-red-800">{{ errorLocal() }}</p> }
+        </div>
+      </details>
     </div>
   `,
 })
@@ -71,8 +127,81 @@ export class XmlFirmadoPruebaComponent {
   protected pagos: { codigo: string; importe: number; plazoDias: number }[] = [];
   protected readonly ocupado = signal(false);
   protected readonly error = signal('');
+  protected readonly estadoLocal = signal<EstadoLocal | null>(null);
+  protected readonly procesando = signal(false);
+  protected readonly errorLocal = signal('');
+  protected readonly mensajes = computed(() => {
+    const seguimiento = this.estadoLocal()?.seguimiento;
+    return [...(seguimiento?.recepcion.mensajes ?? []), ...(seguimiento?.autorizacion?.mensajes ?? [])];
+  });
+  protected readonly puedeConsultar = computed(() => {
+    const seguimiento = this.estadoLocal()?.seguimiento;
+    if (!seguimiento || ['AUTORIZADO', 'NO_AUTORIZADO'].includes(seguimiento.autorizacion?.estado ?? '')) return false;
+    return seguimiento.recepcion.estado !== 'DEVUELTA' ||
+      seguimiento.recepcion.mensajes.some(mensaje => ['43', '70'].includes(mensaje.identificador));
+  });
+  private readonly conector = `${API_URL}/sri/conector-local`;
+  private readonly documento = computed(() => ({
+    tipo: this.operacion() === 'ventas' ? 'FACTURA' : 'NOTA_CREDITO',
+    documentoId: this.documentoId(),
+  }));
   private readonly http = inject(HttpClient);
   private readonly destroy = inject(DestroyRef);
+
+  protected etiqueta(resultado?: ResultadoLocal | null) {
+    return resultado ? ESTADOS_LOCALES[resultado.estado] ?? resultado.estado : 'Sin consultar';
+  }
+
+  protected actualizarEstado() {
+    if (this.procesando()) return;
+    this.errorLocal.set('');
+    this.procesando.set(true);
+    this.http.get<EstadoLocal>(`${this.conector}/estado`, { params: this.documento() }).pipe(
+      takeUntilDestroyed(this.destroy), finalize(() => this.procesando.set(false)),
+    ).subscribe({
+      next: estado => this.estadoLocal.set(estado),
+      error: respuesta => this.mostrarErrorLocal(respuesta),
+    });
+  }
+
+  protected procesar(operacion: 'recepcion' | 'autorizacion') {
+    this.errorLocal.set('');
+    this.procesando.set(true);
+    this.http.post<SeguimientoLocal>(`${this.conector}/${operacion}`, this.documento()).pipe(
+      takeUntilDestroyed(this.destroy), finalize(() => this.procesando.set(false)),
+    ).subscribe({
+      next: seguimiento => this.estadoLocal.set({ firmado: true, seguimiento }),
+      error: respuesta => this.mostrarErrorLocal(respuesta),
+    });
+  }
+
+  protected descargarRide() {
+    this.errorLocal.set('');
+    this.procesando.set(true);
+    this.http.get(`${this.conector}/ride`, { params: this.documento(), responseType: 'blob' }).pipe(
+      takeUntilDestroyed(this.destroy), finalize(() => this.procesando.set(false)),
+    ).subscribe({
+      next: pdf => this.guardarArchivo(pdf, `ride-${this.nombre()}.pdf`),
+      error: respuesta => this.mostrarErrorLocal(respuesta),
+    });
+  }
+
+  private async mostrarErrorLocal(respuesta: HttpErrorResponse) {
+    let datos = respuesta.error;
+    if (datos instanceof Blob) {
+      try { datos = JSON.parse(await datos.text()); } catch { datos = null; }
+    }
+    this.errorLocal.set(typeof datos?.message === 'string' ? datos.message : 'No se pudo completar la operación de prueba.');
+  }
+
+  private guardarArchivo(archivo: Blob, nombre: string) {
+    const descarga = URL.createObjectURL(archivo);
+    const enlace = document.createElement('a');
+    enlace.href = descarga;
+    enlace.download = nombre;
+    enlace.click();
+    setTimeout(() => URL.revokeObjectURL(descarga), 1000);
+  }
 
   protected agregarPago() {
     this.pagos.push({ codigo: '', importe: 0, plazoDias: this.plazo() });
@@ -91,12 +220,8 @@ export class XmlFirmadoPruebaComponent {
     ).subscribe({
       next: xml => {
         this.editarReglas.set(false);
-        const descarga = URL.createObjectURL(new Blob([xml], { type: 'application/xml;charset=utf-8' }));
-        const enlace = document.createElement('a');
-        enlace.href = descarga;
-        enlace.download = this.nombre() + '.xml';
-        enlace.click();
-        setTimeout(() => URL.revokeObjectURL(descarga), 1000);
+        this.guardarArchivo(new Blob([xml], { type: 'application/xml;charset=utf-8' }), this.nombre() + '.xml');
+        if (this.estadoLocal()) this.actualizarEstado();
       },
       error: (respuesta: HttpErrorResponse) => {
         const alternativa = 'No se pudo generar el XML firmado de prueba.';
