@@ -1,3 +1,4 @@
+import { MiPerfilComponent } from './features/mi-perfil/mi-perfil.component';
 import { Routes } from '@angular/router';
 import { authGuard } from './core/auth.guard';
 import { ROLES_AUDITORIA } from './core/permisos.util';
@@ -218,8 +219,7 @@ export const routes: Routes = [
       },
       {
         path: 'mi-perfil',
-        loadComponent: () =>
-          import('./features/mi-perfil/mi-perfil.component').then((m) => m.MiPerfilComponent),
+        component: MiPerfilComponent,
       },
       {
         path: 'admin/empresas',

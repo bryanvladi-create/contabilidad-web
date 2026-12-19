@@ -29,6 +29,7 @@ interface IntentoCorreo {
 }
 
 interface EstadoLocal {
+  modo: 'simulador' | 'certificacion';
   firmado: boolean;
   seguimiento: SeguimientoLocal | null;
   destinatarioPrueba: string | null;
@@ -44,9 +45,30 @@ const ESTADOS_LOCALES: Record<string, string> = {
   selector: 'app-xml-firmado-prueba',
   imports: [DatePipe, FormsModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
+  styles: [`
+    :host { display:block; margin-block:.75rem; }
+    button { display:inline-flex; align-items:center; justify-content:center; gap:.55rem;
+      padding:.6rem .9rem; min-height:44px; border:1px solid #99aec4; background:white;
+      color:#183c60; font-size:.9rem; font-weight:600; border-radius:.65rem; cursor:pointer; }
+    button:hover:enabled { background:#edf5fc; border-color:#346a93; }
+    button:focus-visible,summary:focus-visible { outline:3px solid #08768a; outline-offset:3px; }
+    button:disabled { opacity:.6; cursor:not-allowed; }
+    button.archivo { background:#173b60; color:white; border-color:#173b60; }
+    button.archivo:hover:enabled { background:#24547f; }
+    .archivo:before { content:''; width:1.1rem; height:1.1rem; flex:none;
+      background:center/contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4'/%3E%3C/svg%3E"); }
+    details { margin-top:.75rem; border-radius:.7rem; background:#f8fafc; }
+    summary { color:#173b60; padding:.25rem; }
+    .resultado { display:flex; flex-wrap:wrap; gap:.5rem; }
+    .resultado p { border-radius:1rem; padding:.25rem .7rem; background:#e2e8f0; color:#334155; font-weight:600; }
+    .resultado p[data-estado=RECIBIDA], .resultado p[data-estado=AUTORIZADO] { background:#dcfce7; color:#166534; }
+    .resultado p[data-estado=DEVUELTA], .resultado p[data-estado=NO_AUTORIZADO] { background:#fee2e2; color:#991b1b; }
+    .resultado p[data-estado=PENDIENTE], .resultado p[data-estado=INCIERTA] { background:#fef3c7; color:#854d0e; }
+    @media(max-width:540px) { button { width:100%; } }
+  `],
   template: `
-    <div class="space-y-1">
-      <button type="button" class="btn-secondary" [disabled]="ocupado()" (click)="descargar()">
+    <div class="space-y-3">
+      <button type="button" class="archivo" [disabled]="ocupado()" (click)="descargar()">
         {{ ocupado() ? 'Firmando XML…' : 'Descargar XML firmado de prueba' }}
       </button>
       @if (editarReglas()) {
@@ -83,7 +105,7 @@ const ESTADOS_LOCALES: Record<string, string> = {
               }
             </div>
           }
-          <button type="button" class="btn-secondary" (click)="agregarPago()" [disabled]="ocupado() || pagos.length >= 20">Agregar forma de pago</button>
+          <button type="button" class="mr-2" (click)="agregarPago()" [disabled]="ocupado() || pagos.length >= 20">Agregar forma de pago</button>
           <button type="button" class="btn-secondary" (click)="descargar(true)" [disabled]="ocupado()">Guardar reglas y descargar</button>
         </div>
       }
@@ -92,10 +114,12 @@ const ESTADOS_LOCALES: Record<string, string> = {
         <summary class="cursor-pointer font-medium">Recepción, autorización y RIDE de prueba</summary>
         <div class="mt-2 space-y-2" aria-live="polite">
           @if (estadoLocal(); as estado) {
-            <p>Recepción: {{ etiqueta(estado.seguimiento?.recepcion) }}</p>
-            <p>Autorización simulada: {{ etiqueta(estado.seguimiento?.autorizacion) }}</p>
+            <div class="resultado">
+            <p [attr.data-estado]="estado.seguimiento?.recepcion?.estado">Recepción: {{ etiqueta(estado.seguimiento?.recepcion) }}</p>
+            <p [attr.data-estado]="estado.seguimiento?.autorizacion?.estado">{{ estado.modo === 'certificacion' ? 'Autorización SRI de pruebas' : 'Autorización simulada' }}: {{ etiqueta(estado.seguimiento?.autorizacion) }}</p>
+            </div>
             @if (estado.seguimiento?.autorizacion?.numeroAutorizacion; as numero) {
-              <p class="break-all">N.º de autorización simulada: {{ numero }}</p>
+              <p class="break-all">{{ estado.modo === 'certificacion' ? 'N.º de autorización de pruebas' : 'N.º de autorización simulada' }}: {{ numero }}</p>
             }
             @for (mensaje of mensajes(); track $index) {
               <p>{{ mensaje.identificador }} {{ mensaje.mensaje }} {{ mensaje.informacionAdicional }}</p>
@@ -106,14 +130,14 @@ const ESTADOS_LOCALES: Record<string, string> = {
             <div class="flex flex-wrap gap-2">
               @if (estado.firmado && !estado.seguimiento) {
                 <button type="button" class="btn-secondary" [disabled]="ocupado() || procesando()"
-                  (click)="procesar('recepcion')">Enviar al simulador local</button>
+                  (click)="procesar('recepcion')">{{ estado.modo === 'certificacion' ? 'Enviar al SRI de pruebas' : 'Enviar al simulador local' }}</button>
               }
               @if (puedeConsultar()) {
                 <button type="button" class="btn-secondary" [disabled]="procesando()"
-                  (click)="procesar('autorizacion')">Consultar autorización simulada</button>
+                  (click)="procesar('autorizacion')">{{ estado.modo === 'certificacion' ? 'Consultar autorización SRI de pruebas' : 'Consultar autorización simulada' }}</button>
               }
               @if (estado.seguimiento?.autorizacion?.estado === 'AUTORIZADO') {
-                <button type="button" class="btn-secondary" [disabled]="procesando()"
+                <button type="button" class="archivo" [disabled]="procesando()"
                   (click)="descargarRide()">Descargar RIDE de prueba</button>
               }
             </div>
@@ -218,9 +242,11 @@ export class XmlFirmadoPruebaComponent {
   }
 
   protected procesar(operacion: 'recepcion' | 'autorizacion') {
+    const estado = this.estadoLocal();
+    if (!estado || this.procesando()) return;
     this.errorLocal.set('');
     this.procesando.set(true);
-    this.http.post<SeguimientoLocal>(`${this.conector}/${operacion}`, this.documento()).pipe(
+    this.http.post<SeguimientoLocal>(`${this.conector}/${operacion}`, { ...this.documento(), modo: estado.modo }).pipe(
       takeUntilDestroyed(this.destroy), finalize(() => this.procesando.set(false)),
     ).subscribe({
       next: seguimiento => this.estadoLocal.update(estado => estado && { ...estado, firmado: true, seguimiento }),
@@ -254,6 +280,7 @@ export class XmlFirmadoPruebaComponent {
   }
 
   private async mostrarErrorLocal(respuesta: HttpErrorResponse) {
+    if (respuesta.status === 403 || respuesta.status === 409) this.estadoLocal.set(null);
     let datos = respuesta.error;
     if (datos instanceof Blob) {
       try { datos = JSON.parse(await datos.text()); } catch { datos = null; }

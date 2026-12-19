@@ -59,7 +59,9 @@ function maxBytesUtf8(max: number): ValidatorFn {
 
 
       @if (auth.esSuperadmin() && auth.usuario()?.empresaId) {
-        <app-integraciones-sri />
+        @for (empresaId of [auth.usuario()?.empresaId]; track empresaId) {
+          <app-integraciones-sri />
+        }
       }
 
       <!-- ============================================================
