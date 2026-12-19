@@ -1,3 +1,4 @@
+import { DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { FORMAS_XML_SRI, TARIFAS_XML_SRI } from './catalogo-fiscal-sri';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
@@ -17,10 +18,21 @@ interface SeguimientoLocal {
   autorizacion: ResultadoLocal | null;
 }
 
+interface IntentoCorreo {
+  intento: number;
+  destinatario: string;
+  estado: 'EN_CURSO' | 'ENTREGADO' | 'RECHAZADO' | 'INCIERTO';
+  codigoSmtp: number | null;
+  detalle: string | null;
+  iniciadoEn: string;
+  finalizadoEn: string | null;
+}
+
 interface EstadoLocal {
   firmado: boolean;
   seguimiento: SeguimientoLocal | null;
   destinatarioPrueba: string | null;
+  historialCorreo?: IntentoCorreo[];
 }
 
 const ESTADOS_LOCALES: Record<string, string> = {
@@ -30,7 +42,7 @@ const ESTADOS_LOCALES: Record<string, string> = {
 
 @Component({
   selector: 'app-xml-firmado-prueba',
-  imports: [FormsModule],
+  imports: [DatePipe, FormsModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="space-y-1">
@@ -105,14 +117,41 @@ const ESTADOS_LOCALES: Record<string, string> = {
                   (click)="descargarRide()">Descargar RIDE de prueba</button>
               }
             </div>
-            @if (estado.seguimiento?.autorizacion?.estado === 'AUTORIZADO' && estado.destinatarioPrueba) {
-              <p>Buzón local: {{ estado.destinatarioPrueba }}</p>
-              @if (correoEntregado(); as destinatario) {
-                <p class="text-green-800">El buzón local confirmó la entrega a {{ destinatario }}.</p>
-              } @else {
-                <button type="button" class="btn-secondary" [disabled]="procesando()"
-                  (click)="enviarCorreo()">Enviar XML y RIDE al buzón local</button>
-              }
+            @if (estado.destinatarioPrueba || estado.historialCorreo?.length) {
+              <div class="space-y-2 border-t border-slate-200 pt-2">
+                <h4 class="font-medium">Historial de envíos de prueba</h4>
+                @if (estado.destinatarioPrueba && estado.seguimiento?.autorizacion?.estado === 'AUTORIZADO') {
+                  @if (ultimoCorreo(); as ultimo) {
+                    @if (ultimo.estado === 'RECHAZADO') {
+                      <button type="button" class="btn-secondary" [disabled]="procesando()"
+                        (click)="enviarCorreo(ultimo.intento)">Reintentar envío al buzón local</button>
+                    }
+                    @if (ultimo.estado === 'INCIERTO') {
+                      <p>Consulta el buzón local. El reenvío está bloqueado porque la entrega pudo haberse realizado.</p>
+                    }
+                  } @else {
+                    <p>Buzón local: {{ estado.destinatarioPrueba }}</p>
+                    <button type="button" class="btn-secondary" [disabled]="procesando()"
+                      (click)="enviarCorreo(0)">Enviar XML y RIDE al buzón local</button>
+                  }
+                }
+                <ol class="space-y-2">
+                  @for (correo of estado.historialCorreo; track correo.intento) {
+                    <li class="rounded bg-slate-50 p-2 text-sm">
+                      <p class="font-medium">{{ correo.intento === 1 ? 'Intento' : 'Reintento' }}
+                        {{ correo.intento }} · {{ estadosCorreo[correo.estado] }}</p>
+                      <p>{{ correo.iniciadoEn | date:'dd/MM/yyyy HH:mm:ss' }} · {{ correo.destinatario }}</p>
+                      @if (correo.detalle) {
+                        <p>{{ correo.detalle }}</p>
+                      } @else if (correo.estado === 'RECHAZADO') {
+                        <p>El buzón local no aceptó el mensaje. @if (correo.codigoSmtp) { Código SMTP {{ correo.codigoSmtp }}. }</p>
+                      }
+                    </li>
+                  } @empty {
+                    <li class="text-sm text-slate-600">Todavía no hay envíos registrados.</li>
+                  }
+                </ol>
+              </div>
             }
           }
           <button type="button" class="btn-secondary" [disabled]="procesando()"
@@ -140,7 +179,10 @@ export class XmlFirmadoPruebaComponent {
   protected readonly estadoLocal = signal<EstadoLocal | null>(null);
   protected readonly procesando = signal(false);
   protected readonly errorLocal = signal('');
-  protected readonly correoEntregado = signal('');
+  protected readonly estadosCorreo: Record<IntentoCorreo['estado'], string> = {
+    EN_CURSO: 'En curso', ENTREGADO: 'Entregado', RECHAZADO: 'Rechazado', INCIERTO: 'Entrega incierta',
+  };
+  protected readonly ultimoCorreo = computed(() => this.estadoLocal()?.historialCorreo?.[0]);
   protected readonly mensajes = computed(() => {
     const seguimiento = this.estadoLocal()?.seguimiento;
     return [...(seguimiento?.recepcion.mensajes ?? []), ...(seguimiento?.autorizacion?.mensajes ?? [])];
@@ -197,14 +239,16 @@ export class XmlFirmadoPruebaComponent {
     });
   }
 
-  protected enviarCorreo() {
-    if (this.procesando() || this.correoEntregado()) return;
+  protected enviarCorreo(intentoAnterior: number) {
+    if (this.procesando()) return;
     this.errorLocal.set('');
     this.procesando.set(true);
-    this.http.post<{ destinatario: string }>(`${this.conector}/correo`, this.documento()).pipe(
+    this.http.post<{ historialCorreo: IntentoCorreo[] }>(`${this.conector}/correo`, {
+      ...this.documento(), intentoAnterior,
+    }).pipe(
       takeUntilDestroyed(this.destroy), finalize(() => this.procesando.set(false)),
     ).subscribe({
-      next: respuesta => this.correoEntregado.set(respuesta.destinatario),
+      next: ({ historialCorreo }) => this.estadoLocal.update(estado => estado && { ...estado, historialCorreo }),
       error: respuesta => this.mostrarErrorLocal(respuesta),
     });
   }
