@@ -33,7 +33,7 @@ function planas(f: ReturnType<typeof montar>): string[] {
   return f.componentInstance.menuFiltrado().flatMap((i) => (i.tipo === 'link' ? [i.etiqueta] : i.items.map((s) => s.etiqueta)));
 }
 
-const CONTABILIDAD = 'Contabilidad[Plan de cuentas, Libro diario, Libro mayor, Períodos contables]';
+const CONTABILIDAD = 'Contabilidad[Plan de cuentas, Libro diario, Libro mayor, Períodos contables, Activos Fijos]';
 const REPORTES = 'Reportes[Balance de comprobación, Estados financieros, Notas por período, Compras, Ventas, Antigüedad de saldos]';
 const TERCEROS = 'Terceros[Clientes, Proveedores]';
 const SRI = 'SRI[Centro SRI, Renta / Formulario 103, IVA / Formulario 104, Retenciones]';

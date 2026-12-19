@@ -13,6 +13,10 @@ export interface EstadoFirmaXml {
   habilitado: boolean;
 }
 
+export interface EstadoConectorSri extends EstadoFirmaXml {
+  modo: 'simulador' | 'certificacion' | null;
+}
+
 export const ESCENARIOS = [
   { valor: 'AUTORIZADO', etiqueta: 'Validación satisfactoria' },
   { valor: 'PENDIENTE', etiqueta: 'Procesamiento pendiente' },
@@ -57,6 +61,14 @@ export class SriService {
 
   configurarFirmaXml(habilitado: boolean) {
     return this.http.patch<EstadoFirmaXml>(this.url + '/firma-xml', { habilitado });
+  }
+
+  estadoConector() {
+    return this.http.get<EstadoConectorSri>(this.url + '/conector/configuracion');
+  }
+
+  configurarConector(habilitado: boolean, modo: EstadoConectorSri['modo']) {
+    return this.http.patch<EstadoConectorSri>(this.url + '/conector/configuracion', { habilitado, modo });
   }
 
   comprobantesPrueba() {
