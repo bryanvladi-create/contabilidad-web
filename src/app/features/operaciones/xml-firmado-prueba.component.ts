@@ -20,6 +20,7 @@ interface SeguimientoLocal {
 interface EstadoLocal {
   firmado: boolean;
   seguimiento: SeguimientoLocal | null;
+  destinatarioPrueba: string | null;
 }
 
 const ESTADOS_LOCALES: Record<string, string> = {
@@ -104,6 +105,15 @@ const ESTADOS_LOCALES: Record<string, string> = {
                   (click)="descargarRide()">Descargar RIDE de prueba</button>
               }
             </div>
+            @if (estado.seguimiento?.autorizacion?.estado === 'AUTORIZADO' && estado.destinatarioPrueba) {
+              <p>Buzón local: {{ estado.destinatarioPrueba }}</p>
+              @if (correoEntregado(); as destinatario) {
+                <p class="text-green-800">El buzón local confirmó la entrega a {{ destinatario }}.</p>
+              } @else {
+                <button type="button" class="btn-secondary" [disabled]="procesando()"
+                  (click)="enviarCorreo()">Enviar XML y RIDE al buzón local</button>
+              }
+            }
           }
           <button type="button" class="btn-secondary" [disabled]="procesando()"
             (click)="actualizarEstado()">Actualizar estado</button>
@@ -130,6 +140,7 @@ export class XmlFirmadoPruebaComponent {
   protected readonly estadoLocal = signal<EstadoLocal | null>(null);
   protected readonly procesando = signal(false);
   protected readonly errorLocal = signal('');
+  protected readonly correoEntregado = signal('');
   protected readonly mensajes = computed(() => {
     const seguimiento = this.estadoLocal()?.seguimiento;
     return [...(seguimiento?.recepcion.mensajes ?? []), ...(seguimiento?.autorizacion?.mensajes ?? [])];
@@ -170,7 +181,7 @@ export class XmlFirmadoPruebaComponent {
     this.http.post<SeguimientoLocal>(`${this.conector}/${operacion}`, this.documento()).pipe(
       takeUntilDestroyed(this.destroy), finalize(() => this.procesando.set(false)),
     ).subscribe({
-      next: seguimiento => this.estadoLocal.set({ firmado: true, seguimiento }),
+      next: seguimiento => this.estadoLocal.update(estado => estado && { ...estado, firmado: true, seguimiento }),
       error: respuesta => this.mostrarErrorLocal(respuesta),
     });
   }
@@ -182,6 +193,18 @@ export class XmlFirmadoPruebaComponent {
       takeUntilDestroyed(this.destroy), finalize(() => this.procesando.set(false)),
     ).subscribe({
       next: pdf => this.guardarArchivo(pdf, `ride-${this.nombre()}.pdf`),
+      error: respuesta => this.mostrarErrorLocal(respuesta),
+    });
+  }
+
+  protected enviarCorreo() {
+    if (this.procesando() || this.correoEntregado()) return;
+    this.errorLocal.set('');
+    this.procesando.set(true);
+    this.http.post<{ destinatario: string }>(`${this.conector}/correo`, this.documento()).pipe(
+      takeUntilDestroyed(this.destroy), finalize(() => this.procesando.set(false)),
+    ).subscribe({
+      next: respuesta => this.correoEntregado.set(respuesta.destinatario),
       error: respuesta => this.mostrarErrorLocal(respuesta),
     });
   }
