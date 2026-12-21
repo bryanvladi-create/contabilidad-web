@@ -284,8 +284,8 @@
             <app-historial-abonos [abonos]="f.cobros" titulo="Cobros" etiquetaImporte="Cobrado en este abono" />
             @if (firmaXml() && f.ambiente === 1) {
               <app-xml-firmado-prueba operacion="ventas" [documentoId]="f.id" [nombre]="'factura-prueba-' + f.numero" [lineas]="f.lineas" [total]="totalFiscal(f)" [plazo]="plazoFiscal(f)" />
-            } @else if (emisionReal() && f.ambiente === 2 && !f.autorizacion) {
-              <app-xml-firmado-prueba operacion="ventas" [documentoId]="f.id" [emisionReal]="true" [nombre]="'factura-sri-' + f.numero" [lineas]="f.lineas" [total]="totalFiscal(f)" [plazo]="plazoFiscal(f)" />
+            } @else if (f.ambiente === 2 && !f.autorizacion && (emisionReal() || f.emisionRealArchivada)) {
+              <app-xml-firmado-prueba operacion="ventas" [documentoId]="f.id" [emisionReal]="true" [soloArchivoReal]="!emisionReal()" [nombre]="'factura-sri-' + f.numero" [lineas]="f.lineas" [total]="totalFiscal(f)" [plazo]="plazoFiscal(f)" />
             } @else if (emisionSimulada() && f.ambiente === 2 && !f.autorizacion) {
               <app-xml-firmado-prueba operacion="ventas" [documentoId]="f.id" [emisionSimulada]="true" [nombre]="'factura-emision-simulada-' + f.numero" [lineas]="f.lineas" [total]="totalFiscal(f)" [plazo]="plazoFiscal(f)" />
             }

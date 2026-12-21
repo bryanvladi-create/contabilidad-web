@@ -36,6 +36,7 @@ interface Factura {
   descripcion: string;
   ambiente: number;
   autorizacion: string | null;
+  emisionRealArchivada?: boolean;
   cliente: { razonSocial: string; identificacion: string };
   numeroAsiento: string;
   subtotal: string;

@@ -46,6 +46,8 @@ interface Devolucion {
   motivo: string;
   referencia: string | null;
   numeroAsiento: string;
+  numeroNotaCredito?: string | null;
+  emisionRealArchivada?: boolean;
   total: string;
   aplicadoSaldo: string;
   reembolso: string;
@@ -97,7 +99,7 @@ export class DevolucionesComponent {
   readonly lista = computed(() => {
     const texto = this.busqueda().trim().toLowerCase();
     return this.devoluciones().filter(d => (!this.filtro() || this.filtro() === d.tipo) &&
-      (!texto || [d.factura, d.referencia, d.numeroAsiento, d.motivo].some(v => v?.toLowerCase().includes(texto))));
+      (!texto || [d.numeroNotaCredito, d.factura, d.referencia, d.numeroAsiento, d.motivo].some(v => v?.toLowerCase().includes(texto))));
   });
   cantidades: Record<number, string> = {};
   fecha = '';
@@ -143,6 +145,10 @@ export class DevolucionesComponent {
       this.cuentas.set(r.cuentas.filter(c => c.tipo === 'ACTIVO' && c.naturaleza === 'DEUDORA' &&
         c.activo && c.aceptaMovimiento && !c.tipoCuentaIva && !c.tipoCuentaReporte && !c.esActivoFijo));
     });
+  }
+
+  actualizarNumeroNota(id: string, numeroNotaCredito: string): void {
+    this.devoluciones.update(lista => lista.map(d => d.id === id ? { ...d, numeroNotaCredito } : d));
   }
 
   actualizar(): void { this.recarga.next(); }
