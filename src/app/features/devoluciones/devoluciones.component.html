@@ -115,7 +115,7 @@
       <div class="grid gap-3 rounded-xl border border-slate-200 bg-white p-4 sm:grid-cols-2">
         <label class="grid gap-1 text-sm">Buscar devolución
           <input type="search" [value]="busqueda()" (input)="busqueda.set($any($event.target).value)"
-            placeholder="Factura, asiento, motivo o referencia" class="rounded-lg border border-slate-300 p-2" />
+            placeholder="Nota de crédito, factura, asiento o motivo" class="rounded-lg border border-slate-300 p-2" />
         </label>
         <label class="grid gap-1 text-sm">Filtrar por operación
           <select [value]="filtro()" (change)="filtro.set($any($event.target).value)"
@@ -127,7 +127,12 @@
       @for (d of lista(); track d.id) {
         <details class="rounded-xl border border-slate-200 bg-white">
           <summary class="cursor-pointer px-4 py-3">
-            <strong>{{ d.tipo === 'COMPRA' ? 'Compra' : 'Venta' }} {{ d.factura }}</strong>
+            @if (d.numeroNotaCredito) {
+              <strong>Nota de crédito {{ d.numeroNotaCredito }}</strong>
+              <span class="ml-2 text-sm text-slate-600">Factura {{ d.factura }}</span>
+            } @else {
+              <strong>{{ d.tipo === 'COMPRA' ? 'Compra' : 'Venta' }} {{ d.factura }}</strong>
+            }
             <span class="mx-2 text-sm text-slate-600">{{ d.fecha | date:'dd/MM/yyyy':'UTC' }} · Asiento #{{ d.numeroAsiento }}</span>
             <span class="text-sm font-semibold text-institucional">{{ d.total | currency:'USD':'code':'1.2-2' }}</span>
           </summary>
@@ -141,6 +146,14 @@
             </ul>
             @if (firmaXml() && d.tipo === 'VENTA' && d.ambienteVenta === 1) {
               <app-xml-firmado-prueba operacion="devoluciones" [documentoId]="d.id" [nombre]="'nota-credito-prueba-asiento-' + d.numeroAsiento" />
+            } @else if (d.tipo === 'VENTA' && d.ambienteVenta === 2 && (emisionReal() || d.emisionRealArchivada)) {
+              <app-xml-firmado-prueba operacion="devoluciones" [documentoId]="d.id" [emisionReal]="true"
+                [soloArchivoReal]="!emisionReal()" (numeroEmitido)="actualizarNumeroNota(d.id, $event)"
+                [nombre]="'nota-credito-sri-' + (d.numeroNotaCredito ?? 'asiento-' + d.numeroAsiento)" />
+            } @else if (emisionSimulada() && d.tipo === 'VENTA' && d.ambienteVenta === 2) {
+              <app-xml-firmado-prueba operacion="devoluciones" [documentoId]="d.id" [emisionSimulada]="true"
+                (numeroEmitido)="actualizarNumeroNota(d.id, $event)"
+                [nombre]="'nota-credito-emision-simulada-' + (d.numeroNotaCredito ?? 'asiento-' + d.numeroAsiento)" />
             }
             <a routerLink="/libro-diario" class="text-sky-800 underline">Ir al Libro Diario</a>
           </div>

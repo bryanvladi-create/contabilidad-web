@@ -46,6 +46,8 @@ interface Devolucion {
   motivo: string;
   referencia: string | null;
   numeroAsiento: string;
+  numeroNotaCredito?: string | null;
+  emisionRealArchivada?: boolean;
   total: string;
   aplicadoSaldo: string;
   reembolso: string;
@@ -73,6 +75,8 @@ export class DevolucionesComponent {
   private operacionId = '';
 
   readonly firmaXml = signal(false);
+  readonly emisionSimulada = signal(false);
+  readonly emisionReal = signal(false);
   readonly puedeRegistrar = computed(() => puedeEditar(this.auth.usuario(), 'asientos.crear', this.reloj.ahora()));
   readonly cargando = signal(true);
   readonly ocupado = signal(false);
@@ -95,7 +99,7 @@ export class DevolucionesComponent {
   readonly lista = computed(() => {
     const texto = this.busqueda().trim().toLowerCase();
     return this.devoluciones().filter(d => (!this.filtro() || this.filtro() === d.tipo) &&
-      (!texto || [d.factura, d.referencia, d.numeroAsiento, d.motivo].some(v => v?.toLowerCase().includes(texto))));
+      (!texto || [d.numeroNotaCredito, d.factura, d.referencia, d.numeroAsiento, d.motivo].some(v => v?.toLowerCase().includes(texto))));
   });
   cantidades: Record<number, string> = {};
   fecha = '';
@@ -107,6 +111,8 @@ export class DevolucionesComponent {
     merge(of(undefined), this.recarga, this.auth.empresaCambiando$).pipe(
       switchMap(() => {
         this.firmaXml.set(false);
+        this.emisionSimulada.set(false);
+        this.emisionReal.set(false);
         this.cerrar();
         this.cargando.set(true);
         this.errorCarga.set(false);
@@ -131,12 +137,18 @@ export class DevolucionesComponent {
       this.cargando.set(false);
       if (!r) return;
       this.firmaXml.set(r.firmaXml?.disponible === true && r.firmaXml.habilitado);
+      this.emisionSimulada.set(r.firmaXml?.emisionSimuladaDisponible === true);
+      this.emisionReal.set(r.firmaXml?.emisionRealDisponible === true);
       this.devoluciones.set(r.lista);
       this.compras.set(r.compras);
       this.ventas.set(r.ventas);
       this.cuentas.set(r.cuentas.filter(c => c.tipo === 'ACTIVO' && c.naturaleza === 'DEUDORA' &&
         c.activo && c.aceptaMovimiento && !c.tipoCuentaIva && !c.tipoCuentaReporte && !c.esActivoFijo));
     });
+  }
+
+  actualizarNumeroNota(id: string, numeroNotaCredito: string): void {
+    this.devoluciones.update(lista => lista.map(d => d.id === id ? { ...d, numeroNotaCredito } : d));
   }
 
   actualizar(): void { this.recarga.next(); }

@@ -1,0 +1,202 @@
+<section id="integraciones" class="space-y-4" aria-labelledby="integraciones-titulo">
+  <h2 id="integraciones-titulo" class="text-lg font-semibold text-slate-900">Integraciones de la empresa activa</h2>
+
+  <section class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm" aria-labelledby="firma-titulo">
+    <header class="flex flex-wrap items-center justify-between gap-3 bg-institucional px-5 py-4 text-white sm:px-6">
+      <div>
+        <h3 id="firma-titulo" class="font-semibold">Firma electrónica</h3>
+        <p class="mt-1 text-sm text-slate-200">Firma de comprobantes XML en el ambiente de pruebas.</p>
+      </div>
+      @if (firma(); as config) {
+        <span role="status" class="rounded-full border border-white/30 px-3 py-1 text-xs font-semibold"
+          [class]="config.habilitado && config.disponible ? 'bg-emerald-800' : 'bg-white/10'">
+          {{ config.habilitado ? (config.disponible ? 'Firma activa' : 'Firma no disponible') : 'Firma desactivada' }}
+        </span>
+      }
+    </header>
+
+    <div class="space-y-4 px-5 py-5 sm:px-6">
+      @if (errorFirma() && !editandoCertificado()) {
+        <p role="alert" class="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800">{{ errorFirma() }}</p>
+      }
+      @if (avisoCertificado()) {
+        <p role="status" class="rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-900">{{ avisoCertificado() }}</p>
+      }
+
+      @if (firma(); as config) {
+        @if (config.emisionSimuladaDisponible || config.emisionRealDisponible) {
+          <div class="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-slate-50 px-4 py-3 text-sm text-slate-800">
+            <span>{{ config.emisionRealDisponible ? 'Conector real del SRI habilitado para esta empresa.' : 'Emisión simulada de ambiente 2 con el transporte SRI desactivado.' }}</span>
+            <a routerLink="/ventas" class="font-semibold text-institucional underline underline-offset-4">Abrir Ventas</a>
+          </div>
+        }
+        @if (config.certificado; as certificado) {
+          <div class="rounded-xl border border-slate-200 bg-slate-50 p-4">
+            <div class="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
+              <dl class="min-w-0 space-y-3">
+                <div>
+                  <dt class="text-xs font-medium text-slate-600">Titular del certificado</dt>
+                  <dd class="mt-1 break-words text-sm font-semibold text-slate-900">{{ titularCertificado(certificado.titular) }}</dd>
+                </div>
+                <div>
+                  <dt class="text-xs font-medium text-slate-600">Vigencia</dt>
+                  <dd class="mt-1 text-sm text-slate-800">{{ certificado.validoDesde | date:'dd/MM/yyyy':'UTC' }} al {{ certificado.validoHasta | date:'dd/MM/yyyy':'UTC' }}</dd>
+                </div>
+              </dl>
+              <span class="rounded-full px-3 py-1 text-xs font-semibold"
+                [class]="certificado.vigente ? 'bg-emerald-100 text-emerald-900' : 'bg-amber-100 text-amber-950'">
+                {{ certificado.vigente ? 'Vigente' : 'Fuera de vigencia' }}
+              </span>
+            </div>
+          </div>
+        } @else if (config.cargaCertificadoDisponible) {
+          <div class="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-4">
+            <p class="text-sm font-semibold text-slate-900">Sin certificado cargado</p>
+            <p class="mt-1 text-sm text-slate-600">Para habilitar la firma, carga un certificado .p12 o .pfx.</p>
+          </div>
+        }
+
+        @if (!config.instalado) {
+          <p class="text-sm text-amber-900">Falta instalar el esquema SQL de firma XML.</p>
+        } @else if (!config.disponible && !config.cargaCertificadoDisponible && !config.certificado) {
+          <p class="text-sm text-slate-600">La firma requiere una copia local y un certificado configurado.</p>
+        }
+
+        <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
+          @if (config.disponible || config.habilitado) {
+            <button type="button" (click)="cambiarFirma(!config.habilitado)" [disabled]="guardandoFirma() || guardandoConector() || editandoCertificado()"
+              class="min-h-10 rounded-lg bg-institucional px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-institucional disabled:opacity-50">
+              {{ config.habilitado ? 'Desactivar firma XML' : 'Activar firma XML' }}
+            </button>
+          }
+          @if (config.cargaCertificadoDisponible) {
+            <button #botonEditor type="button" (click)="alternarEditorCertificado()" [attr.aria-expanded]="editandoCertificado()"
+              [disabled]="guardandoFirma() || guardandoConector()"
+              class="min-h-10 rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-institucional hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-institucional disabled:opacity-50">
+              {{ config.certificado ? 'Reemplazar certificado' : 'Cargar certificado' }}
+            </button>
+          }
+          @if (config.certificado && !confirmarRetiro() && !editandoCertificado()) {
+            <button type="button" class="min-h-10 px-2 text-sm font-medium text-red-800 hover:underline"
+              (click)="confirmarRetiro.set(true)" [disabled]="guardandoFirma() || guardandoConector()">Retirar certificado</button>
+          }
+        </div>
+
+        @if (config.cargaCertificadoDisponible && editandoCertificado()) {
+          <form aria-labelledby="carga-certificado-titulo" class="space-y-4 rounded-xl border border-slate-200 bg-slate-50 p-4"
+            (submit)="$event.preventDefault(); cargarCertificado(archivo, clave)">
+            <h4 id="carga-certificado-titulo" class="text-sm font-semibold text-slate-900">{{ config.certificado ? 'Nuevo certificado' : 'Cargar certificado' }}</h4>
+            @if (errorFirma()) {
+              <p role="alert" class="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800">{{ errorFirma() }}</p>
+            }
+            <div class="grid gap-4 md:grid-cols-2">
+              <div class="min-w-0">
+                <label for="firma-archivo" class="mb-1.5 block text-sm font-medium text-slate-800">Certificado (.p12 o .pfx)</label>
+                <input #archivo id="firma-archivo" type="file" accept=".p12,.pfx" required aria-describedby="firma-archivo-ayuda"
+                  class="block min-h-10 w-full rounded-lg border border-slate-300 bg-white text-sm text-slate-700 file:me-2 file:border-0 file:border-e file:border-slate-200 file:bg-slate-100 file:px-3 file:py-2.5 file:font-medium file:text-slate-800 focus-visible:outline-2 focus-visible:outline-institucional disabled:opacity-50"
+                  [disabled]="guardandoFirma() || guardandoConector()" />
+                <p id="firma-archivo-ayuda" class="mt-1 text-xs text-slate-600">Tamaño máximo: 512 KiB.</p>
+              </div>
+              <div class="min-w-0">
+                <label for="firma-clave" class="mb-1.5 block text-sm font-medium text-slate-800">Contraseña del certificado</label>
+                <input #clave id="firma-clave" type="password" autocomplete="off" maxlength="1024"
+                  class="min-h-10 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-institucional"
+                  [disabled]="guardandoFirma() || guardandoConector()" />
+              </div>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <button type="submit" [disabled]="guardandoFirma() || guardandoConector()"
+                class="min-h-10 rounded-lg bg-institucional px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-50">
+                {{ guardandoFirma() ? 'Guardando…' : 'Guardar certificado' }}
+              </button>
+              <button type="button" class="min-h-10 px-3 text-sm font-medium text-slate-700 hover:underline"
+                (click)="alternarEditorCertificado()" [disabled]="guardandoFirma()">Cancelar</button>
+            </div>
+          </form>
+        }
+
+        @if (confirmarRetiro()) {
+          <div class="space-y-2 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-900">
+            <p>Retirar el certificado desactiva la firma XML y el conector de esta empresa.</p>
+            <div class="flex flex-wrap gap-3">
+              <button type="button" class="min-h-10 rounded-lg bg-red-800 px-3 font-semibold text-white disabled:opacity-50"
+                (click)="retirarCertificado()" [disabled]="guardandoFirma() || guardandoConector()">Confirmar retiro</button>
+              <button type="button" class="min-h-10 px-2 font-medium hover:underline" (click)="confirmarRetiro.set(false)"
+                [disabled]="guardandoFirma()">Cancelar</button>
+            </div>
+          </div>
+        }
+      } @else if (!errorFirma()) {
+        <p role="status" class="text-sm text-slate-600">Consultando la firma electrónica…</p>
+      }
+    </div>
+  </section>
+
+  <div class="grid gap-4 md:grid-cols-2">
+    <section class="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-4 sm:p-5" aria-labelledby="simulador-titulo">
+      <div class="flex flex-wrap items-start justify-between gap-2">
+        <h3 id="simulador-titulo" class="text-sm font-semibold text-slate-900">Simulador SRI</h3>
+        @if (estado(); as config) {
+          @if (config.instalado) {
+            <span role="status" class="rounded-full px-2.5 py-1 text-xs font-semibold"
+              [class]="config.simuladorHabilitado ? 'bg-emerald-100 text-emerald-900' : 'bg-slate-100 text-slate-700'">
+              {{ config.simuladorHabilitado ? 'Activo' : 'Desactivado' }}
+            </span>
+          }
+        }
+      </div>
+      <p class="text-sm text-slate-600">Pruebas ficticias dentro de Contabilidad General.</p>
+      @if (error()) { <p role="alert" class="text-sm text-red-800">{{ error() }}</p> }
+      @if (estado(); as config) {
+        @if (config.instalado) {
+          <div class="mt-auto flex flex-wrap items-center gap-3">
+            <button type="button" (click)="cambiar(!config.simuladorHabilitado)" [disabled]="guardando()"
+              class="min-h-10 rounded-lg border border-slate-300 px-3 text-sm font-medium text-slate-800 hover:bg-slate-50 disabled:opacity-50">
+              {{ guardando() ? 'Guardando…' : (config.simuladorHabilitado ? 'Desactivar simulador' : 'Activar simulador') }}
+            </button>
+            @if (config.simuladorHabilitado) {
+              <a routerLink="/sri" class="text-sm font-semibold text-institucional underline underline-offset-4">Abrir simulador SRI</a>
+            }
+          </div>
+        } @else {
+          <p class="text-sm text-amber-900">Falta instalar el esquema SQL 2.2.3.</p>
+        }
+      } @else if (!error()) {
+        <p role="status" class="text-sm text-slate-600">Consultando el simulador…</p>
+      }
+    </section>
+
+    <section class="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-4 sm:p-5" aria-labelledby="conector-sri-titulo">
+      <div class="flex flex-wrap items-start justify-between gap-2">
+        <h3 id="conector-sri-titulo" class="text-sm font-semibold text-slate-900">Conector SRI de pruebas</h3>
+        @if (conector(); as config) {
+          <span role="status" class="rounded-full px-2.5 py-1 text-xs font-semibold"
+            [class]="config.habilitado && config.disponible ? 'bg-emerald-100 text-emerald-900' : 'bg-slate-100 text-slate-700'">
+            {{ config.habilitado ? (config.disponible ? 'Activo' : 'Sin conexión') : 'Desactivado' }}
+          </span>
+        }
+      </div>
+      @if (errorConector()) { <p role="alert" class="text-sm text-red-800">{{ errorConector() }}</p> }
+      @if (conector(); as config) {
+        <p class="text-sm text-slate-600">
+          @if (!config.instalado) { Falta instalar el control SQL del conector. }
+          @else if (!config.modo) {
+            {{ config.habilitado ? 'El conector está habilitado para esta empresa. El entorno no tiene conexión al SRI.' : 'La conexión al SRI está desactivada en este entorno.' }}
+          } @else if (!config.disponible) { La firma XML debe estar activa para usar el conector. }
+          @else if (config.modo === 'simulador') { Conectado al simulador local. }
+          @else { Disponible para el ambiente de certificación del SRI. }
+        </p>
+        @if (config.instalado && (config.habilitado || config.disponible)) {
+          <div class="mt-auto">
+            <button type="button" (click)="cambiarConector(!config.habilitado)" [disabled]="guardandoConector() || guardandoFirma()"
+              class="min-h-10 rounded-lg border border-slate-300 px-3 text-sm font-medium text-slate-800 hover:bg-slate-50 disabled:opacity-50">
+              {{ guardandoConector() ? 'Guardando…' : (config.habilitado ? 'Desactivar conector' : 'Activar conector') }}
+            </button>
+          </div>
+        }
+      } @else if (!errorConector()) {
+        <p role="status" class="text-sm text-slate-600">Consultando el conector…</p>
+      }
+    </section>
+  </div>
+</section>
