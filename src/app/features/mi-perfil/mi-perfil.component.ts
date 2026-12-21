@@ -17,14 +17,14 @@ function maxBytesUtf8(max: number): ValidatorFn {
   imports: [ReglasClaveComponent, ReactiveFormsModule, SegundoFactorComponent, IntegracionesSriComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="max-w-2xl space-y-6">
+    <div class="max-w-4xl space-y-6">
       <!-- ============================================================
            Header
            ============================================================ -->
       <div>
-        <h1 class="text-xl font-semibold text-slate-900 sm:text-2xl">Mi perfil</h1>
+        <h1 class="text-2xl font-semibold tracking-tight text-slate-900 sm:text-3xl">Mi perfil</h1>
         <p class="mt-1 text-sm text-slate-500">
-          Información de tu cuenta, cambio de contraseña y cierre de sesiones.
+          Gestiona tu cuenta y las integraciones de la empresa activa.
         </p>
       </div>
 
@@ -35,7 +35,7 @@ function maxBytesUtf8(max: number): ValidatorFn {
         <header class="border-b border-slate-100 px-4 py-3 sm:px-5">
           <h3 class="text-sm font-semibold text-slate-800">Datos personales</h3>
         </header>
-        <div class="grid grid-cols-1 gap-3 p-4 sm:grid-cols-2 sm:p-5">
+        <div class="grid gap-x-6 gap-y-4 p-4 sm:grid-cols-2 sm:p-5">
           <div>
             <p class="text-xs font-medium uppercase tracking-wide text-slate-500">Nombre</p>
             <p class="mt-1 break-words text-sm text-slate-800">{{ auth.usuario()?.nombreCompleto }}</p>
@@ -57,7 +57,6 @@ function maxBytesUtf8(max: number): ValidatorFn {
         </div>
       </section>
 
-
       @if (auth.esSuperadmin() && auth.usuario()?.empresaId) {
         @for (empresaId of [auth.usuario()?.empresaId]; track empresaId) {
           <app-integraciones-sri />
@@ -71,7 +70,7 @@ function maxBytesUtf8(max: number): ValidatorFn {
         <header class="border-b border-slate-100 px-4 py-3 sm:px-5">
           <h3 class="text-sm font-semibold text-slate-800">Cambiar contraseña</h3>
         </header>
-        <form [formGroup]="form" (ngSubmit)="guardar()" class="space-y-4 p-4 sm:p-5">
+        <form [formGroup]="form" (ngSubmit)="guardar()" class="max-w-2xl space-y-4 p-4 sm:p-5">
           <div>
             <label class="mb-1 block text-xs font-medium text-slate-600">Contraseña actual</label>
             <div class="relative">

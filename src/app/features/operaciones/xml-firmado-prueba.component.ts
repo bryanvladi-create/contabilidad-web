@@ -36,6 +36,18 @@ interface EstadoLocal {
   historialCorreo?: IntentoCorreo[];
 }
 
+interface EstadoEmision {
+  firmado: boolean;
+  numero: string | null;
+  claveAcceso: string | null;
+  recepcion: 'RECIBIDA' | 'DEVUELTA' | 'INCIERTA' | null;
+  autorizacion: 'PENDIENTE' | 'AUTORIZADO' | 'NO_AUTORIZADO' | null;
+  fechaAutorizacion: string | null;
+  mensaje: string | null;
+  reconsultaDisponible?: boolean;
+  mensajes?: { identificador: string; mensaje: string; informacionAdicional: string }[];
+}
+
 const ESTADOS_LOCALES: Record<string, string> = {
   INCIERTA: 'Incierta', RECIBIDA: 'Recibida', DEVUELTA: 'Devuelta',
   PENDIENTE: 'Pendiente', AUTORIZADO: 'Autorizada', NO_AUTORIZADO: 'No autorizada',
@@ -69,7 +81,7 @@ const ESTADOS_LOCALES: Record<string, string> = {
   template: `
     <div class="space-y-3">
       <button type="button" class="archivo" [disabled]="ocupado()" (click)="descargar()">
-        {{ ocupado() ? 'Firmando XML…' : 'Descargar XML firmado de prueba' }}
+        {{ ocupado() ? 'Firmando XML…' : (emisionReal() ? 'Descargar XML firmado' : emisionSimulada() ? 'Descargar XML firmado del ensayo' : 'Descargar XML firmado de prueba') }}
       </button>
       @if (editarReglas()) {
         <div class="space-y-3 rounded border border-slate-200 p-3">
@@ -110,6 +122,57 @@ const ESTADOS_LOCALES: Record<string, string> = {
         </div>
       }
       @if (error()) { <p role="alert" class="text-red-800">{{ error() }}</p> }
+      @if (usaEmision()) {
+        <details #ensayo class="rounded border border-slate-200 p-3" (toggle)="ensayo.open && actualizarEmision()">
+          <summary class="cursor-pointer font-medium">{{ emisionReal() ? 'Recepción y autorización SRI' : 'Recepción y autorización simuladas' }}</summary>
+          <div class="mt-3 space-y-3" aria-live="polite">
+            <p class="text-slate-700">{{ emisionReal() ? 'Ambiente de producción del SRI.' : 'Ensayo local de ambiente 2. Transporte al SRI desactivado.' }}</p>
+            @if (estadoEmision(); as estado) {
+              @if (estado.firmado) {
+                <dl class="grid gap-2 rounded bg-slate-50 p-3 sm:grid-cols-2">
+                  <div><dt class="font-medium">Recepción</dt><dd>{{ etiquetaEmision(estado.recepcion) }}</dd></div>
+                  <div><dt class="font-medium">Autorización</dt><dd>{{ etiquetaEmision(estado.autorizacion) }}</dd></div>
+                  <div class="min-w-0 sm:col-span-2"><dt class="font-medium">Clave de acceso</dt><dd class="break-all">{{ estado.claveAcceso }}</dd></div>
+                </dl>
+                @if (estado.mensaje) { <p>{{ estado.mensaje }}</p> }
+                @for (m of estado.mensajes; track $index) {
+                  <p>{{ m.identificador }} {{ m.mensaje }} {{ m.informacionAdicional }}</p>
+                }
+                @if (!estado.recepcion) {
+                  @if (emisionReal()) {
+                    <label class="flex items-center gap-2 text-sm">
+                      <input type="checkbox" [(ngModel)]="confirmarEnvioReal" />
+                      Confirmo el envío de este comprobante al SRI.
+                    </label>
+                  } @else {
+                  <label class="block max-w-xs text-sm font-medium">Respuesta simulada
+                    <select [(ngModel)]="escenarioEmision" [disabled]="procesando()" class="mt-1 block w-full rounded border border-slate-300 p-2">
+                      <option value="AUTORIZAR">Recepción y autorización aceptadas</option>
+                      <option value="DEVUELTA">Recepción devuelta</option>
+                      <option value="PENDIENTE">Autorización pendiente en la primera consulta</option>
+                      <option value="RESPUESTA_PERDIDA">Respuesta de recepción perdida</option>
+                      <option value="NO_AUTORIZAR">Autorización rechazada</option>
+                    </select>
+                  </label>
+                  }
+                  <button type="button" [disabled]="procesando() || ocupado() || (emisionReal() && !confirmarEnvioReal)" (click)="procesarEmision('recepcion')">{{ emisionReal() ? 'Enviar al SRI' : 'Simular recepción' }}</button>
+                } @else if (estado.reconsultaDisponible ?? (estado.recepcion !== 'DEVUELTA' && (!estado.autorizacion || estado.autorizacion === 'PENDIENTE'))) {
+                  <button type="button" [disabled]="procesando()" (click)="procesarEmision('autorizacion')">{{ emisionReal() ? 'Consultar autorización SRI' : 'Consultar autorización simulada' }}</button>
+                }
+                @if (estado.autorizacion === 'AUTORIZADO') {
+                  <p>{{ emisionReal() ? 'Fecha de autorización SRI' : 'Fecha de autorización simulada' }} · {{ estado.fechaAutorizacion | date:'dd/MM/yyyy HH:mm:ss':'-0500' }}</p>
+                  <div class="flex flex-wrap gap-2">
+                    <button type="button" class="archivo" [disabled]="procesando()" (click)="descargarEmision('xml-autorizado')">{{ emisionReal() ? 'Descargar XML autorizado' : 'Descargar XML de autorización simulada' }}</button>
+                    <button type="button" [disabled]="procesando()" (click)="descargarEmision('ride')">{{ emisionReal() ? 'Descargar RIDE' : 'Descargar RIDE simulado' }}</button>
+                  </div>
+                }
+              } @else { <p>{{ emisionReal() ? 'Descarga primero el XML firmado.' : 'Descarga primero el XML firmado del ensayo.' }}</p> }
+            }
+            <button type="button" [disabled]="procesando()" (click)="actualizarEmision()">Actualizar estado</button>
+            @if (errorLocal()) { <p role="alert" class="text-red-800">{{ errorLocal() }}</p> }
+          </div>
+        </details>
+      } @else {
       <details #panel class="rounded border border-slate-200 p-3" (toggle)="panel.open && actualizarEstado()">
         <summary class="cursor-pointer font-medium">Recepción, autorización y RIDE de prueba</summary>
         <div class="mt-2 space-y-2" aria-live="polite">
@@ -183,6 +246,7 @@ const ESTADOS_LOCALES: Record<string, string> = {
           @if (errorLocal()) { <p role="alert" class="text-red-800">{{ errorLocal() }}</p> }
         </div>
       </details>
+      }
     </div>
   `,
 })
@@ -190,6 +254,9 @@ export class XmlFirmadoPruebaComponent {
   readonly operacion = input.required<'ventas' | 'devoluciones'>();
   readonly documentoId = input.required<string>();
   readonly nombre = input.required<string>();
+  readonly emisionSimulada = input(false);
+  readonly emisionReal = input(false);
+  protected readonly usaEmision = computed(() => this.emisionReal() || this.emisionSimulada());
   readonly lineas = input<readonly { descripcion: string; codigoIvaSri?: string }[]>([]);
   readonly total = input(0);
   readonly plazo = input(0);
@@ -201,6 +268,9 @@ export class XmlFirmadoPruebaComponent {
   protected readonly ocupado = signal(false);
   protected readonly error = signal('');
   protected readonly estadoLocal = signal<EstadoLocal | null>(null);
+  protected readonly estadoEmision = signal<EstadoEmision | null>(null);
+  protected confirmarEnvioReal = false;
+  protected escenarioEmision = 'AUTORIZAR';
   protected readonly procesando = signal(false);
   protected readonly errorLocal = signal('');
   protected readonly estadosCorreo: Record<IntentoCorreo['estado'], string> = {
@@ -218,6 +288,7 @@ export class XmlFirmadoPruebaComponent {
       seguimiento.recepcion.mensajes.some(mensaje => ['43', '70'].includes(mensaje.identificador));
   });
   private readonly conector = `${API_URL}/sri/conector-local`;
+  private readonly emision = computed(() => `${API_URL}/sri/${this.emisionReal() ? 'emision-real' : 'emision-simulada'}`);
   private readonly documento = computed(() => ({
     tipo: this.operacion() === 'ventas' ? 'FACTURA' : 'NOTA_CREDITO',
     documentoId: this.documentoId(),
@@ -227,6 +298,44 @@ export class XmlFirmadoPruebaComponent {
 
   protected etiqueta(resultado?: ResultadoLocal | null) {
     return resultado ? ESTADOS_LOCALES[resultado.estado] ?? resultado.estado : 'Sin consultar';
+  }
+
+  protected etiquetaEmision(estado: string | null) {
+    return estado ? ESTADOS_LOCALES[estado] : 'Sin consultar';
+  }
+
+  protected actualizarEmision() {
+    this.solicitarEmision('estado');
+  }
+
+  protected procesarEmision(operacion: 'recepcion' | 'autorizacion') {
+    this.solicitarEmision(operacion);
+  }
+
+  private solicitarEmision(operacion: 'estado' | 'recepcion' | 'autorizacion') {
+    if (this.procesando()) return;
+    this.errorLocal.set('');
+    this.procesando.set(true);
+    const url = `${this.emision()}/${operacion}`;
+    const solicitud = operacion === 'estado'
+      ? this.http.get<EstadoEmision>(url, { params: this.documento() })
+      : this.http.post<EstadoEmision>(url, { ...this.documento(),
+        ...(operacion === 'recepcion' && !this.emisionReal() && { escenario: this.escenarioEmision }) });
+    solicitud.pipe(takeUntilDestroyed(this.destroy), finalize(() => this.procesando.set(false))).subscribe({
+      next: estado => this.estadoEmision.set(estado), error: error => this.mostrarErrorLocal(error),
+    });
+  }
+
+  protected descargarEmision(tipo: 'xml-autorizado' | 'ride') {
+    if (this.procesando()) return;
+    this.errorLocal.set('');
+    this.procesando.set(true);
+    this.http.get(`${this.emision()}/${tipo}`, { params: this.documento(), responseType: 'blob' }).pipe(
+      takeUntilDestroyed(this.destroy), finalize(() => this.procesando.set(false)),
+    ).subscribe({
+      next: archivo => this.guardarArchivo(archivo, tipo === 'ride' ? `ride-${this.nombre()}.pdf` : `autorizacion-${this.nombre()}.xml`),
+      error: error => this.mostrarErrorLocal(error),
+    });
   }
 
   protected actualizarEstado() {
@@ -304,18 +413,21 @@ export class XmlFirmadoPruebaComponent {
   protected descargar(registrar = false) {
     this.error.set('');
     this.ocupado.set(true);
-    const url = `${API_URL}/${this.operacion()}/${this.documentoId()}/xml-firmado-prueba`;
+    const usaEmision = this.usaEmision();
+    const url = usaEmision ? `${this.emision()}/firma` : `${API_URL}/${this.operacion()}/${this.documentoId()}/xml-firmado-prueba`;
     const opciones = { responseType: 'text' as const };
+    const reglas = registrar ? { codigosIva: this.codigosIva, pagos: this.pagos } : {};
     const solicitud = this.operacion() === 'devoluciones' || registrar
-      ? this.http.post(url, registrar ? { codigosIva: this.codigosIva, pagos: this.pagos } : {}, opciones)
-      : this.http.get(url, opciones);
+      ? this.http.post(url, usaEmision ? { ...this.documento(), ...reglas } : reglas, opciones)
+      : this.http.get(url, usaEmision ? { ...opciones, params: this.documento() } : opciones);
     solicitud.pipe(
       takeUntilDestroyed(this.destroy), finalize(() => this.ocupado.set(false)),
     ).subscribe({
       next: xml => {
         this.editarReglas.set(false);
         this.guardarArchivo(new Blob([xml], { type: 'application/xml;charset=utf-8' }), this.nombre() + '.xml');
-        if (this.estadoLocal()) this.actualizarEstado();
+        if (usaEmision && this.estadoEmision()) this.actualizarEmision();
+        if (!usaEmision && this.estadoLocal()) this.actualizarEstado();
       },
       error: (respuesta: HttpErrorResponse) => {
         const alternativa = 'No se pudo generar el XML firmado de prueba.';

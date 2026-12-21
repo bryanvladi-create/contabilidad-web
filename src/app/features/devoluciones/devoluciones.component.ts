@@ -73,6 +73,8 @@ export class DevolucionesComponent {
   private operacionId = '';
 
   readonly firmaXml = signal(false);
+  readonly emisionSimulada = signal(false);
+  readonly emisionReal = signal(false);
   readonly puedeRegistrar = computed(() => puedeEditar(this.auth.usuario(), 'asientos.crear', this.reloj.ahora()));
   readonly cargando = signal(true);
   readonly ocupado = signal(false);
@@ -107,6 +109,8 @@ export class DevolucionesComponent {
     merge(of(undefined), this.recarga, this.auth.empresaCambiando$).pipe(
       switchMap(() => {
         this.firmaXml.set(false);
+        this.emisionSimulada.set(false);
+        this.emisionReal.set(false);
         this.cerrar();
         this.cargando.set(true);
         this.errorCarga.set(false);
@@ -131,6 +135,8 @@ export class DevolucionesComponent {
       this.cargando.set(false);
       if (!r) return;
       this.firmaXml.set(r.firmaXml?.disponible === true && r.firmaXml.habilitado);
+      this.emisionSimulada.set(r.firmaXml?.emisionSimuladaDisponible === true);
+      this.emisionReal.set(r.firmaXml?.emisionRealDisponible === true);
       this.devoluciones.set(r.lista);
       this.compras.set(r.compras);
       this.ventas.set(r.ventas);

@@ -1,97 +1,33 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, inject, signal } from '@angular/core';
+import { afterNextRender, ChangeDetectionStrategy, Component, DestroyRef, ElementRef, inject, Injector, signal, viewChild } from '@angular/core';
+import { DatePipe } from '@angular/common';
+import { HttpErrorResponse } from '@angular/common/http';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
-import { finalize } from 'rxjs';
+import { finalize, from, switchMap } from 'rxjs';
 import { EstadoConectorSri, EstadoFirmaXml, EstadoSri, SriService } from './sri.service';
 
 @Component({
   selector: 'app-integraciones-sri',
-  imports: [RouterLink],
+  host: { class: 'block' },
+  imports: [DatePipe, RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  template: `
-    <section id="integraciones" class="space-y-4 rounded-xl border border-slate-200 bg-white p-4 sm:p-5"
-      aria-labelledby="integraciones-titulo">
-      <h2 id="integraciones-titulo" class="font-semibold text-slate-900">Integraciones de la empresa activa</h2>
-      @if (error()) { <p role="alert" class="text-sm text-red-700">{{ error() }}</p> }
-      @if (estado(); as config) {
-        <div class="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h3 class="text-sm font-semibold text-slate-800">Simulador SRI</h3>
-            <p class="text-sm text-slate-600">Pruebas ficticias dentro de Contabilidad General.</p>
-          </div>
-          @if (config.instalado) {
-            <div class="flex flex-wrap items-center gap-3 text-sm">
-              <span role="status">{{ config.simuladorHabilitado ? 'Activo' : 'Desactivado' }}</span>
-              <button type="button" (click)="cambiar(!config.simuladorHabilitado)" [disabled]="guardando()"
-                class="rounded-lg border border-slate-300 px-3 py-2 font-medium text-slate-800 disabled:opacity-50">
-                {{ guardando() ? 'Guardando…' : (config.simuladorHabilitado ? 'Desactivar simulador' : 'Activar simulador') }}
-              </button>
-            </div>
-          }
-        </div>
-        @if (!config.instalado) {
-          <p class="text-sm text-amber-800">Instala el esquema SQL 2.2.3 para configurar el simulador.</p>
-        }
-        @if (config.simuladorHabilitado) {
-          <a routerLink="/sri" class="inline-block text-sm font-medium text-sky-800 underline">Abrir simulador SRI</a>
-        }
-      } @else if (!error()) {
-        <div aria-label="Consultando la configuración" role="status" class="h-8 w-40 animate-pulse rounded-md bg-slate-100 motion-reduce:animate-none"></div>
-      }
-      <div class="border-t border-slate-200 pt-3 space-y-2">
-        <h3 class="text-sm font-semibold text-slate-800">XML y firma electrónica de prueba</h3>
-        <p class="text-sm text-slate-600">Genera y firma comprobantes en una copia local con el certificado del emisor de pruebas.</p>
-        @if (errorFirma()) { <p role="alert" class="text-sm text-red-700">{{ errorFirma() }}</p> }
-        @if (firma(); as config) {
-          <div class="flex flex-wrap items-center gap-3 text-sm">
-            <span role="status">{{ config.habilitado ? (config.disponible ? 'Activo' : 'Habilitado, sin conexión disponible') : 'Desactivado' }}</span>
-            <button type="button" (click)="cambiarFirma(!config.habilitado)"
-              [disabled]="guardandoFirma() || guardandoConector() || !config.instalado || (!config.habilitado && !config.disponible)"
-              class="rounded-lg border border-slate-300 px-3 py-2 font-medium text-slate-800 disabled:opacity-50">
-              {{ guardandoFirma() ? 'Guardando…' : (config.habilitado ? 'Desactivar firma XML' : 'Activar firma XML') }}
-            </button>
-          </div>
-          @if (!config.disponible) {
-            <p class="text-sm text-slate-600">La firma de pruebas requiere una copia local, el esquema SQL y el certificado configurado para esta empresa.</p>
-          }
-        }
-      </div>
-      <div class="border-t border-slate-200 pt-3 space-y-2" aria-labelledby="conector-sri-titulo">
-        <h3 id="conector-sri-titulo" class="text-sm font-semibold text-slate-800">Conector SRI de pruebas</h3>
-        @if (errorConector()) { <p role="alert" class="text-sm text-red-700">{{ errorConector() }}</p> }
-        @if (conector(); as config) {
-          <p class="text-sm text-slate-600">
-            @if (config.modo === 'simulador') { Simulador local. La conexión externa con el SRI está desactivada. }
-            @else if (config.modo === 'certificacion') { Conexión externa al ambiente de certificación del SRI. }
-            @else { Conexión externa con el SRI desactivada en este entorno. }
-          </p>
-          <div class="flex flex-wrap items-center gap-3 text-sm">
-            <span role="status">{{ config.habilitado ? (config.disponible ? 'Activo' : 'Habilitado, sin conexión disponible') : 'Desactivado' }}</span>
-            <button type="button" (click)="cambiarConector(!config.habilitado)"
-              [disabled]="guardandoConector() || guardandoFirma() || !config.instalado || (!config.habilitado && !config.disponible)"
-              class="rounded-lg border border-slate-300 px-3 py-2 font-medium text-slate-800 disabled:opacity-50">
-              {{ guardandoConector() ? 'Guardando…' : (config.habilitado ? 'Desactivar conector' : 'Activar conector') }}
-            </button>
-          </div>
-          @if (!config.instalado) {
-            <p class="text-sm text-slate-600">Falta instalar el control SQL del conector.</p>
-          } @else if (config.modo && !config.disponible) {
-            <p class="text-sm text-slate-600">Activa la firma de pruebas para esta empresa antes de habilitar el conector.</p>
-          }
-        }
-      </div>
-    </section>
-  `,
+  templateUrl: './integraciones-sri.component.html',
 })
 export class IntegracionesSriComponent {
   private readonly api = inject(SriService);
   private readonly destroy = inject(DestroyRef);
+  private readonly injector = inject(Injector);
+  private readonly botonEditor = viewChild<ElementRef<HTMLButtonElement>>('botonEditor');
+  private readonly entradaArchivo = viewChild<ElementRef<HTMLInputElement>>('archivo');
   readonly estado = signal<EstadoSri | null>(null);
   readonly guardando = signal(false);
   readonly error = signal('');
   readonly firma = signal<EstadoFirmaXml | null>(null);
   readonly guardandoFirma = signal(false);
   readonly errorFirma = signal('');
+  readonly avisoCertificado = signal('');
+  readonly editandoCertificado = signal(false);
+  readonly confirmarRetiro = signal(false);
   readonly conector = signal<EstadoConectorSri | null>(null);
   readonly guardandoConector = signal(false);
   readonly errorConector = signal('');
@@ -140,6 +76,75 @@ export class IntegracionesSriComponent {
         this.cargarConector();
       },
       error: () => this.errorFirma.set('No se pudo guardar la configuración de firma XML.'),
+    });
+  }
+
+  titularCertificado(titular: string): string {
+    return titular.replace(/^CN=(.+)$/i, '$1');
+  }
+
+  alternarEditorCertificado(): void {
+    if (this.guardandoFirma() || this.guardandoConector()) return;
+    this.errorFirma.set('');
+    this.avisoCertificado.set('');
+    this.confirmarRetiro.set(false);
+    this.editarCertificado(!this.editandoCertificado());
+  }
+
+  private editarCertificado(abierto: boolean): void {
+    this.editandoCertificado.set(abierto);
+    afterNextRender(() => {
+      const destino = abierto ? this.entradaArchivo() : this.botonEditor();
+      destino?.nativeElement.focus();
+    }, { injector: this.injector });
+  }
+
+  cargarCertificado(archivo: HTMLInputElement, clave: HTMLInputElement): void {
+    if (!this.firma()?.cargaCertificadoDisponible || this.guardandoFirma() || this.guardandoConector()) return;
+    const seleccionado = archivo.files?.[0];
+    const contrasena = clave.value;
+    clave.value = '';
+    this.avisoCertificado.set('');
+    this.confirmarRetiro.set(false);
+    if (!seleccionado || !/\.(p12|pfx)$/i.test(seleccionado.name) || seleccionado.size === 0 || seleccionado.size > 512 * 1024) {
+      this.errorFirma.set('Selecciona un archivo .p12 o .pfx de hasta 512 KiB.');
+      return;
+    }
+    this.errorFirma.set('');
+    this.guardandoFirma.set(true);
+    const lectura = new Promise<string>((aceptar, rechazar) => {
+      const lector = new FileReader();
+      lector.onerror = () => rechazar(lector.error);
+      lector.onload = () => aceptar(String(lector.result).split(',', 2)[1]);
+      lector.readAsDataURL(seleccionado);
+    });
+    from(lectura).pipe(switchMap(contenido => this.api.guardarCertificado(contenido, contrasena)),
+      takeUntilDestroyed(this.destroy), finalize(() => this.guardandoFirma.set(false))).subscribe({
+      next: actualizado => {
+        this.firma.set(actualizado);
+        this.editarCertificado(false);
+        this.avisoCertificado.set('Certificado guardado para la empresa activa.');
+        this.cargarConector();
+      },
+      error: (error: unknown) => this.errorFirma.set(error instanceof HttpErrorResponse && error.status === 400
+        && typeof error.error?.message === 'string' ? error.error.message : 'No se pudo guardar el certificado.'),
+    });
+  }
+
+  retirarCertificado(): void {
+    if (!this.confirmarRetiro() || this.guardandoFirma() || this.guardandoConector()) return;
+    this.errorFirma.set('');
+    this.avisoCertificado.set('');
+    this.guardandoFirma.set(true);
+    this.api.retirarCertificado().pipe(takeUntilDestroyed(this.destroy),
+      finalize(() => this.guardandoFirma.set(false))).subscribe({
+      next: actualizado => {
+        this.confirmarRetiro.set(false);
+        this.firma.set(actualizado);
+        this.avisoCertificado.set('Certificado retirado.');
+        this.cargarConector();
+      },
+      error: () => this.errorFirma.set('No se pudo retirar el certificado.'),
     });
   }
 

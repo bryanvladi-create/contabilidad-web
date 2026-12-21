@@ -141,6 +141,10 @@
             </ul>
             @if (firmaXml() && d.tipo === 'VENTA' && d.ambienteVenta === 1) {
               <app-xml-firmado-prueba operacion="devoluciones" [documentoId]="d.id" [nombre]="'nota-credito-prueba-asiento-' + d.numeroAsiento" />
+            } @else if (emisionReal() && d.tipo === 'VENTA' && d.ambienteVenta === 2) {
+              <app-xml-firmado-prueba operacion="devoluciones" [documentoId]="d.id" [emisionReal]="true" [nombre]="'nota-credito-sri-asiento-' + d.numeroAsiento" />
+            } @else if (emisionSimulada() && d.tipo === 'VENTA' && d.ambienteVenta === 2) {
+              <app-xml-firmado-prueba operacion="devoluciones" [documentoId]="d.id" [emisionSimulada]="true" [nombre]="'nota-credito-emision-simulada-asiento-' + d.numeroAsiento" />
             }
             <a routerLink="/libro-diario" class="text-sky-800 underline">Ir al Libro Diario</a>
           </div>

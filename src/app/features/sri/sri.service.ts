@@ -11,6 +11,10 @@ export interface EstadoFirmaXml {
   instalado: boolean;
   disponible: boolean;
   habilitado: boolean;
+  emisionSimuladaDisponible?: boolean;
+  emisionRealDisponible?: boolean;
+  cargaCertificadoDisponible?: boolean;
+  certificado?: { titular: string; validoDesde: string; validoHasta: string; vigente: boolean } | null;
 }
 
 export interface EstadoConectorSri extends EstadoFirmaXml {
@@ -61,6 +65,14 @@ export class SriService {
 
   configurarFirmaXml(habilitado: boolean) {
     return this.http.patch<EstadoFirmaXml>(this.url + '/firma-xml', { habilitado });
+  }
+
+  guardarCertificado(archivo: string, contrasena: string) {
+    return this.http.put<EstadoFirmaXml>(this.url + '/firma-xml/certificado', { archivo, contrasena });
+  }
+
+  retirarCertificado() {
+    return this.http.delete<EstadoFirmaXml>(this.url + '/firma-xml/certificado');
   }
 
   estadoConector() {

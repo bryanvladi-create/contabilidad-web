@@ -79,6 +79,8 @@ export class FacturasVentaComponent {
   private readonly url = API_URL + '/ventas';
 
   readonly firmaXml = signal(false);
+  readonly emisionSimulada = signal(false);
+  readonly emisionReal = signal(false);
   readonly tarifasSri = TARIFAS_XML_SRI;
   secuencialAutomatico = false;
   private operacionFiscal = '';
@@ -121,6 +123,8 @@ export class FacturasVentaComponent {
     merge(of(undefined), this.recarga, this.auth.empresaCambiando$).pipe(
       switchMap(() => {
         this.firmaXml.set(false);
+        this.emisionSimulada.set(false);
+        this.emisionReal.set(false);
         this.cerrar();
         this.mensaje.set('');
         this.facturas.set([]);
@@ -149,6 +153,8 @@ export class FacturasVentaComponent {
       this.cargando.set(false);
       if (!datos) return;
       this.firmaXml.set(datos.firmaXml?.disponible === true && datos.firmaXml.habilitado);
+      this.emisionSimulada.set(datos.firmaXml?.emisionSimuladaDisponible === true);
+      this.emisionReal.set(datos.firmaXml?.emisionRealDisponible === true);
       this.facturas.set(datos.facturas);
       this.clientes.set(datos.clientes.filter(p => p.activo));
       this.cuentas.set(datos.cuentas.filter(c => c.activo && c.aceptaMovimiento));
@@ -191,14 +197,18 @@ export class FacturasVentaComponent {
 
   agregarLinea(): void { this.factura.lineas.push(lineaVacia()); }
 
+  puedeNumerar(ambiente: number): boolean {
+    return ambiente === 1 ? this.firmaXml() : this.emisionSimulada() || this.emisionReal();
+  }
+
   guardar(): void {
     if (!this.editor() || this.guardando() || !this.puedeRegistrar()) return;
     const { autorizacion, vencimiento, cuentaIvaId, numero, serieSri, ...factura } = this.factura;
-    const automatico = this.secuencialAutomatico && factura.ambiente === 1 && this.firmaXml();
+    const automatico = this.secuencialAutomatico && this.puedeNumerar(factura.ambiente);
     this.enviar(this.http.post<Factura>(this.url, {
       ...factura, ...(automatico ? { serieSri, operacionId: this.operacionFiscal } : { numero }), lineas: factura.lineas.map(({ productoId, ...linea }) => ({ ...linea, ...(productoId && { productoId }) })),
       total: this.total,
-      ...(!automatico && autorizacion.trim() && { autorizacion: autorizacion.trim() }),
+      ...(!automatico && !(factura.ambiente === 2 && (this.emisionSimulada() || this.emisionReal())) && autorizacion.trim() && { autorizacion: autorizacion.trim() }),
       ...(vencimiento && { vencimiento }), ...(this.iva && cuentaIvaId && { cuentaIvaId }),
     }), f => 'Factura registrada. Asiento #' + f.numeroAsiento + '.');
   }
