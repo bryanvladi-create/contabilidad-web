@@ -21,6 +21,7 @@ interface Factura {
   ambiente: number;
   total: string;
   devuelto?: string;
+  lineas?: { descripcion: string; codigoIvaSri?: string }[];
   proveedor?: { razonSocial: string };
   cliente?: { razonSocial: string };
 }
@@ -41,6 +42,7 @@ interface Devolucion {
   id: string;
   tipo: Tipo;
   ambienteVenta: number | null;
+  ventaId?: string;
   factura: string;
   fecha: string;
   motivo: string;
@@ -75,6 +77,7 @@ export class DevolucionesComponent {
   private operacionId = '';
 
   readonly firmaXml = signal(false);
+  readonly firmaSinEnvio = signal(false);
   readonly emisionSimulada = signal(false);
   readonly emisionReal = signal(false);
   readonly puedeRegistrar = computed(() => puedeEditar(this.auth.usuario(), 'asientos.crear', this.reloj.ahora()));
@@ -111,6 +114,7 @@ export class DevolucionesComponent {
     merge(of(undefined), this.recarga, this.auth.empresaCambiando$).pipe(
       switchMap(() => {
         this.firmaXml.set(false);
+        this.firmaSinEnvio.set(false);
         this.emisionSimulada.set(false);
         this.emisionReal.set(false);
         this.cerrar();
@@ -137,6 +141,7 @@ export class DevolucionesComponent {
       this.cargando.set(false);
       if (!r) return;
       this.firmaXml.set(r.firmaXml?.disponible === true && r.firmaXml.habilitado);
+      this.firmaSinEnvio.set(r.firmaXml?.firmaSinEnvioDisponible === true);
       this.emisionSimulada.set(r.firmaXml?.emisionSimuladaDisponible === true);
       this.emisionReal.set(r.firmaXml?.emisionRealDisponible === true);
       this.devoluciones.set(r.lista);
@@ -145,6 +150,10 @@ export class DevolucionesComponent {
       this.cuentas.set(r.cuentas.filter(c => c.tipo === 'ACTIVO' && c.naturaleza === 'DEUDORA' &&
         c.activo && c.aceptaMovimiento && !c.tipoCuentaIva && !c.tipoCuentaReporte && !c.esActivoFijo));
     });
+  }
+
+  lineasVentaDevolucion(ventaId?: string) {
+    return this.ventas().find(venta => venta.id === ventaId)?.lineas ?? [];
   }
 
   actualizarNumeroNota(id: string, numeroNotaCredito: string): void {

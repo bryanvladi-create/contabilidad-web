@@ -83,8 +83,18 @@ const ESTADOS_LOCALES: Record<string, string> = {
   template: `
     <div class="space-y-3">
       <button type="button" class="archivo" [disabled]="ocupado()" (click)="descargar()">
-        {{ ocupado() ? 'Firmando XML…' : (emisionReal() ? 'Descargar XML firmado' : emisionSimulada() ? 'Descargar XML firmado del ensayo' : 'Descargar XML firmado de prueba') }}
+        {{ ocupado() ? 'Firmando XML…' : (sinEnvio() ? 'Firmar XML sin enviar' : emisionReal() ? 'Descargar XML firmado' : emisionSimulada() ? 'Descargar XML firmado del ensayo' : 'Descargar XML firmado de prueba') }}
       </button>
+      @if (sinEnvio()) {
+        <p class="rounded-lg bg-amber-50 p-3 text-sm text-amber-950">
+          El XML de ensayo quedará pendiente de autorización del SRI.
+          Para que un comprobante tenga validez tributaria, el emisor debe estar habilitado,
+          el firmante debe estar facultado y el SRI debe autorizar el comprobante.
+        </p>
+        @if (firmadoSinEnvio()) {
+          <p role="status" class="font-medium text-emerald-900">XML firmado · Pendiente de autorización del SRI</p>
+        }
+      }
       @if (editarReglas()) {
         <div class="space-y-3 rounded border border-slate-200 p-3">
           @for (linea of lineas(); track $index; let i = $index) {
@@ -119,8 +129,23 @@ const ESTADOS_LOCALES: Record<string, string> = {
               }
             </div>
           }
-          <button type="button" class="mr-2" (click)="agregarPago()" [disabled]="ocupado() || pagos.length >= 20">Agregar forma de pago</button>
-          <button type="button" class="btn-secondary" (click)="descargar(true)" [disabled]="ocupado()">Guardar reglas y descargar</button>
+          @if (!sinEnvio() || operacion() === 'ventas') {
+            <button type="button" class="mr-2" (click)="agregarPago()" [disabled]="ocupado() || pagos.length >= 20">Agregar forma de pago</button>
+          }
+          @if (sinEnvio()) {
+            <label class="grid gap-1 text-sm">Certificado de ensayo (.p12 o .pfx)
+              <input type="file" accept=".p12,.pfx" [disabled]="ocupado()" (change)="seleccionarCertificadoDemo($event)" />
+            </label>
+            <label class="grid gap-1 text-sm">Contraseña del certificado de ensayo
+              <input class="rounded border border-slate-300 p-2" type="password" autocomplete="off" [(ngModel)]="contrasenaDemo" [disabled]="ocupado()" />
+            </label>
+            <p class="text-sm text-slate-600">Usa un certificado de ensayo. El archivo y su contraseña se usan en esta solicitud y no se guardan.</p>
+            <button type="button" class="btn-secondary" (click)="descargarDemo()" [disabled]="ocupado() || !certificadoDemo">
+              Firmar y descargar XML de ensayo
+            </button>
+          } @else {
+            <button type="button" class="btn-secondary" (click)="descargar(true)" [disabled]="ocupado()">Guardar reglas y descargar</button>
+          }
         </div>
       }
       @if (error()) { <p role="alert" class="text-red-800">{{ error() }}</p> }
@@ -182,7 +207,7 @@ const ESTADOS_LOCALES: Record<string, string> = {
             @if (errorLocal()) { <p role="alert" class="text-red-800">{{ errorLocal() }}</p> }
           </div>
         </details>
-      } @else {
+      } @else if (!sinEnvio()) {
       <details #panel class="rounded border border-slate-200 p-3" (toggle)="panel.open && actualizarEstado()">
         <summary class="cursor-pointer font-medium">Recepción, autorización y RIDE de prueba</summary>
         <div class="mt-2 space-y-2" aria-live="polite">
@@ -267,6 +292,10 @@ export class XmlFirmadoPruebaComponent {
   readonly emisionSimulada = input(false);
   readonly emisionReal = input(false);
   readonly soloArchivoReal = input(false);
+  readonly sinEnvio = input(false);
+  protected readonly firmadoSinEnvio = signal(false);
+  protected certificadoDemo: File | null = null;
+  protected contrasenaDemo = '';
   readonly numeroEmitido = output<string>();
   protected readonly puedeOperarEmision = computed(() =>
     !this.soloArchivoReal() && this.estadoEmision()?.transporteDisponible !== false);
@@ -432,8 +461,79 @@ export class XmlFirmadoPruebaComponent {
     this.pagos.push({ codigo: '', importe: 0, plazoDias: this.plazo() });
   }
 
+  protected seleccionarCertificadoDemo(evento: Event) {
+    const campo = evento.target as HTMLInputElement;
+    const archivo = campo.files?.[0] ?? null;
+    this.certificadoDemo = null;
+    this.error.set('');
+    if (!archivo) return;
+    if (!/\.(p12|pfx)$/i.test(archivo.name) || archivo.size === 0 || archivo.size > 512 * 1024) {
+      campo.value = '';
+      this.error.set('Selecciona un archivo .p12 o .pfx de hasta 512 KiB.');
+      return;
+    }
+    this.certificadoDemo = archivo;
+  }
+
+  protected descargarDemo() {
+    if (!this.certificadoDemo || this.ocupado()) return;
+    this.error.set('');
+    this.ocupado.set(true);
+    const archivo = this.certificadoDemo;
+    const contrasena = this.contrasenaDemo;
+    this.contrasenaDemo = '';
+    const lector = new FileReader();
+    lector.onerror = () => {
+      this.ocupado.set(false);
+      this.error.set('No se pudo leer el archivo del certificado.');
+    };
+    lector.onload = () => {
+      if (this.destroy.destroyed) return;
+      const codificado = String(lector.result).split(',', 2)[1];
+      this.http.post(`${API_URL}/sri/firma-demo-sin-envio`, {
+        ...this.documento(), codigosIva: this.codigosIva,
+        ...(this.operacion() === 'ventas' && { pagos: this.pagos }),
+        archivo: codificado, contrasena,
+      }, { responseType: 'text' }).pipe(
+        takeUntilDestroyed(this.destroy), finalize(() => this.ocupado.set(false)),
+      ).subscribe({
+        next: xml => {
+          this.certificadoDemo = null;
+          this.editarReglas.set(false);
+          this.firmadoSinEnvio.set(true);
+          this.guardarArchivo(new Blob([xml], { type: 'application/xml;charset=utf-8' }), this.nombre() + '.xml');
+        },
+        error: (respuesta: HttpErrorResponse) => this.mostrarErrorFirma(respuesta, 'No se pudo firmar el XML de ensayo.'),
+      });
+    };
+    lector.readAsDataURL(archivo);
+  }
+
+  private iniciarReglas() {
+    this.codigosIva = this.lineas().map(linea => linea.codigoIvaSri ?? '');
+    this.pagos = [{ codigo: '', importe: this.total(), plazoDias: this.plazo() }];
+    this.editarReglas.set(true);
+  }
+
+  private mostrarErrorFirma(respuesta: HttpErrorResponse, alternativa: string) {
+    try {
+      const datos = JSON.parse(respuesta.error);
+      if (!this.sinEnvio() && !this.soloArchivoReal() && datos.codigo === 'FALTAN_REGLAS_XML') {
+        this.iniciarReglas();
+        return;
+      }
+      this.error.set(typeof datos.message === 'string' ? datos.message : alternativa);
+    } catch {
+      this.error.set(alternativa);
+    }
+  }
+
   protected descargar(registrar = false) {
     this.error.set('');
+    if (this.sinEnvio()) {
+      if (!this.editarReglas()) this.iniciarReglas();
+      return;
+    }
     this.ocupado.set(true);
     const usaEmision = this.usaEmision();
     const url = usaEmision ? `${this.emision()}/firma` : `${API_URL}/${this.operacion()}/${this.documentoId()}/xml-firmado-prueba`;
@@ -452,21 +552,7 @@ export class XmlFirmadoPruebaComponent {
         if (usaEmision && (this.estadoEmision() || this.operacion() === 'devoluciones')) this.actualizarEmision();
         if (!usaEmision && this.estadoLocal()) this.actualizarEstado();
       },
-      error: (respuesta: HttpErrorResponse) => {
-        const alternativa = 'No se pudo generar el XML firmado de prueba.';
-        try {
-          const datos = JSON.parse(respuesta.error);
-          if (!this.soloArchivoReal() && datos.codigo === 'FALTAN_REGLAS_XML') {
-            this.codigosIva = this.lineas().map(linea => linea.codigoIvaSri ?? '');
-            this.pagos = [{ codigo: '', importe: this.total(), plazoDias: this.plazo() }];
-            this.editarReglas.set(true);
-            return;
-          }
-          this.error.set(typeof datos.message === 'string' ? datos.message : alternativa);
-        } catch {
-          this.error.set(alternativa);
-        }
-      },
+      error: (respuesta: HttpErrorResponse) => this.mostrarErrorFirma(respuesta, 'No se pudo generar el XML firmado de prueba.'),
     });
   }
 }

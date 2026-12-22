@@ -80,6 +80,7 @@ export class FacturasVentaComponent {
   private readonly url = API_URL + '/ventas';
 
   readonly firmaXml = signal(false);
+  readonly firmaSinEnvio = signal(false);
   readonly emisionSimulada = signal(false);
   readonly emisionReal = signal(false);
   readonly tarifasSri = TARIFAS_XML_SRI;
@@ -124,6 +125,7 @@ export class FacturasVentaComponent {
     merge(of(undefined), this.recarga, this.auth.empresaCambiando$).pipe(
       switchMap(() => {
         this.firmaXml.set(false);
+        this.firmaSinEnvio.set(false);
         this.emisionSimulada.set(false);
         this.emisionReal.set(false);
         this.cerrar();
@@ -154,6 +156,7 @@ export class FacturasVentaComponent {
       this.cargando.set(false);
       if (!datos) return;
       this.firmaXml.set(datos.firmaXml?.disponible === true && datos.firmaXml.habilitado);
+      this.firmaSinEnvio.set(datos.firmaXml?.firmaSinEnvioDisponible === true);
       this.emisionSimulada.set(datos.firmaXml?.emisionSimuladaDisponible === true);
       this.emisionReal.set(datos.firmaXml?.emisionRealDisponible === true);
       this.facturas.set(datos.facturas);
