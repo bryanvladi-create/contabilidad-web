@@ -10,7 +10,7 @@
       @if (firma(); as config) {
         <span role="status" class="rounded-full border border-white/30 px-3 py-1 text-xs font-semibold"
           [class]="config.habilitado && config.disponible ? 'bg-emerald-800' : 'bg-white/10'">
-          {{ config.habilitado ? (config.disponible ? 'Firma activa' : 'Firma no disponible') : 'Firma desactivada' }}
+          {{ config.firmaSinEnvioDisponible ? 'Firma de ensayo sin envío' : config.habilitado ? (config.disponible ? 'Firma activa' : 'Firma no disponible') : 'Firma desactivada' }}
         </span>
       }
     </header>
@@ -56,7 +56,12 @@
           </div>
         }
 
-        @if (!config.instalado) {
+        @if (config.firmaSinEnvioDisponible) {
+          <p class="rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-950">
+            Firma los comprobantes de pruebas desde <a routerLink="/ventas" class="underline">Ventas</a> o
+            <a routerLink="/devoluciones" class="underline">Devoluciones</a>. El XML queda pendiente de autorización del SRI.
+          </p>
+        } @else if (!config.instalado) {
           <p class="text-sm text-amber-900">Falta instalar el esquema SQL de firma XML.</p>
         } @else if (!config.disponible && !config.cargaCertificadoDisponible && !config.certificado) {
           <p class="text-sm text-slate-600">La firma requiere una copia local y un certificado configurado.</p>
@@ -179,7 +184,12 @@
       @if (errorConector()) { <p role="alert" class="text-sm text-red-800">{{ errorConector() }}</p> }
       @if (conector(); as config) {
         <p class="text-sm text-slate-600">
-          @if (!config.instalado) { Falta instalar el control SQL del conector. }
+          @if (config.firmaSinEnvioDisponible) {
+          <p class="rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-950">
+            Firma los comprobantes de pruebas desde <a routerLink="/ventas" class="underline">Ventas</a> o
+            <a routerLink="/devoluciones" class="underline">Devoluciones</a>. El XML queda pendiente de autorización del SRI.
+          </p>
+        } @else if (!config.instalado) { Falta instalar el control SQL del conector. }
           @else if (!config.modo) {
             {{ config.habilitado ? 'El conector está habilitado para esta empresa. El entorno no tiene conexión al SRI.' : 'La conexión al SRI está desactivada en este entorno.' }}
           } @else if (!config.disponible) { La firma XML debe estar activa para usar el conector. }
