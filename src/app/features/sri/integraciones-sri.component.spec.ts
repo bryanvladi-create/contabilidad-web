@@ -11,6 +11,7 @@ const sri = API_URL + '/sri';
 function montar(cargaCertificadoDisponible: boolean) {
   TestBed.configureTestingModule({ providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()] });
   const fixture = TestBed.createComponent(IntegracionesSriComponent);
+  fixture.detectChanges();
   const http = TestBed.inject(HttpTestingController);
   http.expectOne(sri + '/estado').flush({ instalado: true, simuladorHabilitado: false });
   const firma = { instalado: true, disponible: false, habilitado: false, cargaCertificadoDisponible, certificado: null };
@@ -64,5 +65,21 @@ it('muestra un conector habilitado sin transporte como sin conexión y permite d
   cambio.flush({ instalado: true, disponible: false, habilitado: false, modo: null });
   fixture.detectChanges();
   expect(bloque.querySelector('[role="status"]')?.textContent?.trim()).toBe('Desactivado');
+  http.verify();
+});
+
+
+it('permite cargar el certificado como administrador de una empresa habilitada sin consultar el conector', () => {
+  TestBed.configureTestingModule({ providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()] });
+  const fixture = TestBed.createComponent(IntegracionesSriComponent);
+  fixture.componentRef.setInput('soloFirma', true);
+  fixture.detectChanges();
+  const http = TestBed.inject(HttpTestingController);
+  http.expectOne(sri + '/firma-xml').flush({ firmaEmpresaSinEnvioHabilitada: true, cargaCertificadoDisponible: true });
+  fixture.detectChanges();
+  const host = fixture.nativeElement as HTMLElement;
+  expect(host.textContent).toContain('Cargar certificado');
+  expect(host.textContent).toContain('La conexión al SRI está desactivada.');
+  expect(host.textContent).not.toContain('Simulador SRI');
   http.verify();
 });

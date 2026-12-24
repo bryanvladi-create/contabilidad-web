@@ -78,6 +78,7 @@ export class DevolucionesComponent {
 
   readonly firmaXml = signal(false);
   readonly firmaSinEnvio = signal(false);
+  readonly firmaEmpresaSinEnvio = signal(false);
   readonly emisionSimulada = signal(false);
   readonly emisionReal = signal(false);
   readonly puedeRegistrar = computed(() => puedeEditar(this.auth.usuario(), 'asientos.crear', this.reloj.ahora()));
@@ -115,6 +116,7 @@ export class DevolucionesComponent {
       switchMap(() => {
         this.firmaXml.set(false);
         this.firmaSinEnvio.set(false);
+        this.firmaEmpresaSinEnvio.set(false);
         this.emisionSimulada.set(false);
         this.emisionReal.set(false);
         this.cerrar();
@@ -142,6 +144,7 @@ export class DevolucionesComponent {
       if (!r) return;
       this.firmaXml.set(r.firmaXml?.disponible === true && r.firmaXml.habilitado);
       this.firmaSinEnvio.set(r.firmaXml?.firmaSinEnvioDisponible === true);
+      this.firmaEmpresaSinEnvio.set(r.firmaXml?.firmaEmpresaSinEnvioDisponible === true);
       this.emisionSimulada.set(r.firmaXml?.emisionSimuladaDisponible === true);
       this.emisionReal.set(r.firmaXml?.emisionRealDisponible === true);
       this.devoluciones.set(r.lista);

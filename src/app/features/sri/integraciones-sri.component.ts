@@ -1,4 +1,4 @@
-import { afterNextRender, ChangeDetectionStrategy, Component, DestroyRef, ElementRef, inject, Injector, signal, viewChild } from '@angular/core';
+import { afterNextRender, ChangeDetectionStrategy, Component, DestroyRef, ElementRef, inject, Injector, input, OnInit, signal, viewChild } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -13,7 +13,8 @@ import { EstadoConectorSri, EstadoFirmaXml, EstadoSri, SriService } from './sri.
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './integraciones-sri.component.html',
 })
-export class IntegracionesSriComponent {
+export class IntegracionesSriComponent implements OnInit {
+  readonly soloFirma = input(false);
   private readonly api = inject(SriService);
   private readonly destroy = inject(DestroyRef);
   private readonly injector = inject(Injector);
@@ -32,12 +33,13 @@ export class IntegracionesSriComponent {
   readonly guardandoConector = signal(false);
   readonly errorConector = signal('');
 
-  constructor() {
-    this.cargarConector();
+  ngOnInit(): void {
     this.api.estadoFirmaXml().pipe(takeUntilDestroyed(this.destroy)).subscribe({
       next: estado => this.firma.set(estado),
       error: () => this.errorFirma.set('No se pudo consultar la firma XML.'),
     });
+    if (this.soloFirma()) return;
+    this.cargarConector();
     this.api.estado().pipe(takeUntilDestroyed(this.destroy)).subscribe({
       next: estado => this.estado.set(estado),
       error: () => this.error.set('No se pudo consultar la configuración de integraciones.'),
@@ -45,6 +47,7 @@ export class IntegracionesSriComponent {
   }
 
   private cargarConector(): void {
+    if (this.soloFirma()) return;
     this.errorConector.set('');
     this.api.estadoConector().pipe(takeUntilDestroyed(this.destroy)).subscribe({
       next: estado => this.conector.set(estado),

@@ -28,3 +28,28 @@ describe('Firma de ensayo sin envío', () => {
     http.verify();
   });
 });
+
+
+it('firma con el certificado guardado sin pedir el archivo ni su contraseña', () => {
+  TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+  const fixture = TestBed.createComponent(XmlFirmadoPruebaComponent);
+  fixture.componentRef.setInput('operacion', 'devoluciones');
+  fixture.componentRef.setInput('documentoId', 'nota-de-ensayo');
+  fixture.componentRef.setInput('nombre', 'nota-firmada');
+  fixture.componentRef.setInput('sinEnvio', true);
+  fixture.componentRef.setInput('certificadoEmpresa', true);
+  fixture.componentRef.setInput('lineas', [{ descripcion: 'Ensayo', codigoIvaSri: '0' }]);
+  fixture.detectChanges();
+
+  const pagina = fixture.nativeElement as HTMLElement;
+  pagina.querySelector('button')!.click();
+  fixture.detectChanges();
+  expect(pagina.querySelector('input[type="file"]')).toBeNull();
+  pagina.querySelector<HTMLButtonElement>('button.btn-secondary')!.click();
+
+  const http = TestBed.inject(HttpTestingController);
+  const firma = http.expectOne({ method: 'POST', url: API_URL + '/sri/firma-xml/sin-envio' });
+  expect(firma.request.body).toEqual({ tipo: 'NOTA_CREDITO', documentoId: 'nota-de-ensayo', codigosIva: ['0'] });
+  expect(pagina.querySelector('details')).toBeNull();
+  http.verify();
+});
