@@ -81,6 +81,7 @@ export class FacturasVentaComponent {
 
   readonly firmaXml = signal(false);
   readonly firmaSinEnvio = signal(false);
+  readonly firmaEmpresaSinEnvio = signal(false);
   readonly emisionSimulada = signal(false);
   readonly emisionReal = signal(false);
   readonly tarifasSri = TARIFAS_XML_SRI;
@@ -126,6 +127,7 @@ export class FacturasVentaComponent {
       switchMap(() => {
         this.firmaXml.set(false);
         this.firmaSinEnvio.set(false);
+        this.firmaEmpresaSinEnvio.set(false);
         this.emisionSimulada.set(false);
         this.emisionReal.set(false);
         this.cerrar();
@@ -157,6 +159,7 @@ export class FacturasVentaComponent {
       if (!datos) return;
       this.firmaXml.set(datos.firmaXml?.disponible === true && datos.firmaXml.habilitado);
       this.firmaSinEnvio.set(datos.firmaXml?.firmaSinEnvioDisponible === true);
+      this.firmaEmpresaSinEnvio.set(datos.firmaXml?.firmaEmpresaSinEnvioDisponible === true);
       this.emisionSimulada.set(datos.firmaXml?.emisionSimuladaDisponible === true);
       this.emisionReal.set(datos.firmaXml?.emisionRealDisponible === true);
       this.facturas.set(datos.facturas);

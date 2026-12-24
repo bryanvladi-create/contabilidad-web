@@ -1,3 +1,4 @@
+@if (!soloFirma() || firma()?.firmaEmpresaSinEnvioHabilitada || errorFirma()) {
 <section id="integraciones" class="space-y-4" aria-labelledby="integraciones-titulo">
   <h2 id="integraciones-titulo" class="text-lg font-semibold text-slate-900">Integraciones de la empresa activa</h2>
 
@@ -10,7 +11,7 @@
       @if (firma(); as config) {
         <span role="status" class="rounded-full border border-white/30 px-3 py-1 text-xs font-semibold"
           [class]="config.habilitado && config.disponible ? 'bg-emerald-800' : 'bg-white/10'">
-          {{ config.firmaSinEnvioDisponible ? 'Firma de ensayo sin envío' : config.habilitado ? (config.disponible ? 'Firma activa' : 'Firma no disponible') : 'Firma desactivada' }}
+          {{ config.firmaEmpresaSinEnvioHabilitada ? 'Firma sin envío' : config.firmaSinEnvioDisponible ? 'Firma de ensayo sin envío' : config.habilitado ? (config.disponible ? 'Firma activa' : 'Firma no disponible') : 'Firma desactivada' }}
         </span>
       }
     </header>
@@ -56,7 +57,17 @@
           </div>
         }
 
-        @if (config.firmaSinEnvioDisponible) {
+        @if (config.firmaEmpresaSinEnvioHabilitada) {
+          <p class="rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-950">
+            El XML firmado queda pendiente de autorización del SRI. La conexión al SRI está desactivada.
+          </p>
+          @if (config.firmaEmpresaSinEnvioDisponible) {
+            <p class="text-sm text-slate-700">Usa el certificado guardado desde <a routerLink="/ventas" class="underline">Ventas</a>
+              o <a routerLink="/devoluciones" class="underline">Devoluciones</a>.</p>
+          } @else if (!config.cargaCertificadoDisponible) {
+            <p class="text-sm text-slate-700">La carga requiere instalar el esquema y configurar el cifrado.</p>
+          }
+        } @else if (config.firmaSinEnvioDisponible) {
           <p class="rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-950">
             Firma los comprobantes de pruebas desde <a routerLink="/ventas" class="underline">Ventas</a> o
             <a routerLink="/devoluciones" class="underline">Devoluciones</a>. El XML queda pendiente de autorización del SRI.
@@ -68,7 +79,7 @@
         }
 
         <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
-          @if (config.disponible || config.habilitado) {
+          @if (!config.firmaEmpresaSinEnvioHabilitada && (config.disponible || config.habilitado)) {
             <button type="button" (click)="cambiarFirma(!config.habilitado)" [disabled]="guardandoFirma() || guardandoConector() || editandoCertificado()"
               class="min-h-10 rounded-lg bg-institucional px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-institucional disabled:opacity-50">
               {{ config.habilitado ? 'Desactivar firma XML' : 'Activar firma XML' }}
@@ -122,7 +133,7 @@
 
         @if (confirmarRetiro()) {
           <div class="space-y-2 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-900">
-            <p>Retirar el certificado desactiva la firma XML y el conector de esta empresa.</p>
+            <p>{{ config.firmaEmpresaSinEnvioHabilitada ? 'Retirar el certificado impide firmar con él.' : 'Retirar el certificado desactiva la firma XML y el conector de esta empresa.' }}</p>
             <div class="flex flex-wrap gap-3">
               <button type="button" class="min-h-10 rounded-lg bg-red-800 px-3 font-semibold text-white disabled:opacity-50"
                 (click)="retirarCertificado()" [disabled]="guardandoFirma() || guardandoConector()">Confirmar retiro</button>
@@ -137,6 +148,7 @@
     </div>
   </section>
 
+  @if (!soloFirma()) {
   <div class="grid gap-4 md:grid-cols-2">
     <section class="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-4 sm:p-5" aria-labelledby="simulador-titulo">
       <div class="flex flex-wrap items-start justify-between gap-2">
@@ -209,4 +221,6 @@
       }
     </section>
   </div>
+  }
 </section>
+}

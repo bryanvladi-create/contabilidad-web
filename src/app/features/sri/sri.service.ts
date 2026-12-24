@@ -15,6 +15,8 @@ export interface EstadoFirmaXml {
   emisionRealDisponible?: boolean;
   cargaCertificadoDisponible?: boolean;
   firmaSinEnvioDisponible?: boolean;
+  firmaEmpresaSinEnvioHabilitada?: boolean;
+  firmaEmpresaSinEnvioDisponible?: boolean;
   certificado?: { titular: string; validoDesde: string; validoHasta: string; vigente: boolean } | null;
 }
 

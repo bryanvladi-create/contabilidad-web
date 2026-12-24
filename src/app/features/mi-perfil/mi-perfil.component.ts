@@ -57,9 +57,9 @@ function maxBytesUtf8(max: number): ValidatorFn {
         </div>
       </section>
 
-      @if (auth.esSuperadmin() && auth.usuario()?.empresaId) {
+      @if ((auth.esSuperadmin() || auth.usuario()?.rol === 'ADMIN') && auth.usuario()?.empresaId) {
         @for (empresaId of [auth.usuario()?.empresaId]; track empresaId) {
-          <app-integraciones-sri />
+          <app-integraciones-sri [soloFirma]="!auth.esSuperadmin()" />
         }
       }
 

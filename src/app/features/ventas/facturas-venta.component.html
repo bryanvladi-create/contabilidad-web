@@ -282,8 +282,8 @@
               <p>Retención {{ r.numero }} · {{ r.fecha | date:'dd/MM/yyyy':'UTC' }} · {{ r.importe | currency:'USD':'code' }} · Asiento #{{ r.numeroAsiento }}</p>
             }
             <app-historial-abonos [abonos]="f.cobros" titulo="Cobros" etiquetaImporte="Cobrado en este abono" />
-            @if (firmaSinEnvio() && f.ambiente === 1 && !f.autorizacion) {
-              <app-xml-firmado-prueba operacion="ventas" [documentoId]="f.id" [sinEnvio]="true"
+            @if ((firmaSinEnvio() || firmaEmpresaSinEnvio()) && f.ambiente === 1 && !f.autorizacion) {
+              <app-xml-firmado-prueba operacion="ventas" [documentoId]="f.id" [sinEnvio]="true" [certificadoEmpresa]="firmaEmpresaSinEnvio()"
                 [nombre]="'factura-ensayo-pendiente-' + f.numero" [lineas]="f.lineas" [total]="totalFiscal(f)" [plazo]="plazoFiscal(f)" />
             } @else if (firmaXml() && f.ambiente === 1) {
               <app-xml-firmado-prueba operacion="ventas" [documentoId]="f.id" [nombre]="'factura-prueba-' + f.numero" [lineas]="f.lineas" [total]="totalFiscal(f)" [plazo]="plazoFiscal(f)" />

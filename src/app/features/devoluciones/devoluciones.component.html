@@ -144,8 +144,8 @@
                 <li>{{ l.cantidad }} × {{ l.descripcion }} · Base {{ l.base | currency:'USD':'code':'1.2-2' }} · IVA {{ l.iva | currency:'USD':'code':'1.2-2' }}</li>
               }
             </ul>
-            @if (firmaSinEnvio() && d.tipo === 'VENTA' && d.ambienteVenta === 1) {
-              <app-xml-firmado-prueba operacion="devoluciones" [documentoId]="d.id" [sinEnvio]="true"
+            @if ((firmaSinEnvio() || firmaEmpresaSinEnvio()) && d.tipo === 'VENTA' && d.ambienteVenta === 1) {
+              <app-xml-firmado-prueba operacion="devoluciones" [documentoId]="d.id" [sinEnvio]="true" [certificadoEmpresa]="firmaEmpresaSinEnvio()"
                 [nombre]="'nota-credito-ensayo-pendiente-asiento-' + d.numeroAsiento" [lineas]="lineasVentaDevolucion(d.ventaId)" />
             } @else if (firmaXml() && d.tipo === 'VENTA' && d.ambienteVenta === 1) {
               <app-xml-firmado-prueba operacion="devoluciones" [documentoId]="d.id" [nombre]="'nota-credito-prueba-asiento-' + d.numeroAsiento" />
