@@ -83,3 +83,21 @@ it('permite cargar el certificado como administrador de una empresa habilitada s
   expect(host.textContent).not.toContain('Simulador SRI');
   http.verify();
 });
+
+it('el Superadmin habilita la firma sin envío mediante su control de empresa', () => {
+  const { fixture, http, firma, host } = montar(true);
+  fixture.componentInstance.firma.set({
+    ...firma, firmaEmpresaSinEnvioConfigurable: true, firmaEmpresaSinEnvioHabilitada: false,
+  });
+  fixture.detectChanges();
+
+  const activar = Array.from(host.querySelectorAll('button')).find(b => b.textContent?.trim() === 'Habilitar firma sin envío');
+  expect(activar).toBeDefined();
+  activar!.click();
+  const cambio = http.expectOne({ method: 'PATCH', url: sri + '/firma-xml/sin-envio/configuracion' });
+  expect(cambio.request.body).toEqual({ habilitado: true });
+  cambio.flush({ ...firma, firmaEmpresaSinEnvioConfigurable: true, firmaEmpresaSinEnvioHabilitada: true });
+  fixture.detectChanges();
+  expect(host.textContent).toContain('Deshabilitar firma sin envío');
+  http.verify();
+});
