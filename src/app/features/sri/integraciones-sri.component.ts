@@ -82,6 +82,17 @@ export class IntegracionesSriComponent implements OnInit {
     });
   }
 
+  cambiarFirmaSinEnvio(habilitado: boolean): void {
+    if (this.soloFirma() || this.guardandoFirma() || !this.firma()?.firmaEmpresaSinEnvioConfigurable) return;
+    this.errorFirma.set('');
+    this.guardandoFirma.set(true);
+    this.api.configurarFirmaSinEnvio(habilitado).pipe(takeUntilDestroyed(this.destroy),
+      finalize(() => this.guardandoFirma.set(false))).subscribe({
+      next: estado => this.firma.set(estado),
+      error: () => this.errorFirma.set('No se pudo guardar la habilitación de la firma sin envío.'),
+    });
+  }
+
   titularCertificado(titular: string): string {
     return titular.replace(/^CN=(.+)$/i, '$1');
   }

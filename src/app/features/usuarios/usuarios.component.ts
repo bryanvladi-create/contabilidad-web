@@ -461,6 +461,24 @@ export class UsuariosComponent {
       });
   }
 
+  cambiarPermisoFirmaXml(u: UsuarioDeEmpresa): void {
+    if (!this.auth.esSuperadmin() || this.guardandoPermiso() === u.usuarioId) return;
+    this.guardandoPermiso.set(u.usuarioId);
+    this.mensajeExito.set(null);
+    this.errorGeneral.set(null);
+    this.api.actualizarPermisoFirmaXml(this.empresaId, u.usuarioId, !u.permisosExtra.puedeFirmarXml).subscribe({
+      next: res => {
+        this.guardandoPermiso.set(null);
+        this.mensajeExito.set(res.mensaje);
+        this.cargar();
+      },
+      error: (err: HttpErrorResponse) => {
+        this.guardandoPermiso.set(null);
+        this.errorGeneral.set(this.mensajeDeError(err, 'No se pudo cambiar el permiso de firma XML'));
+      },
+    });
+  }
+
   minutosRestantes(expiraEn: string): number {
     const ms = new Date(expiraEn).getTime() - Date.now();
     return Math.max(0, Math.ceil(ms / 60_000));

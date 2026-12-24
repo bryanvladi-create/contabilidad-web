@@ -1,4 +1,4 @@
-@if (!soloFirma() || firma()?.firmaEmpresaSinEnvioHabilitada || errorFirma()) {
+@if (!soloFirma() || firma()?.firmaEmpresaSinEnvioHabilitada !== undefined || errorFirma()) {
 <section id="integraciones" class="space-y-4" aria-labelledby="integraciones-titulo">
   <h2 id="integraciones-titulo" class="text-lg font-semibold text-slate-900">Integraciones de la empresa activa</h2>
 
@@ -11,7 +11,7 @@
       @if (firma(); as config) {
         <span role="status" class="rounded-full border border-white/30 px-3 py-1 text-xs font-semibold"
           [class]="config.habilitado && config.disponible ? 'bg-emerald-800' : 'bg-white/10'">
-          {{ config.firmaEmpresaSinEnvioHabilitada ? 'Firma sin envío' : config.firmaSinEnvioDisponible ? 'Firma de ensayo sin envío' : config.habilitado ? (config.disponible ? 'Firma activa' : 'Firma no disponible') : 'Firma desactivada' }}
+          {{ config.firmaEmpresaSinEnvioHabilitada === false ? 'Firma desactivada' : config.firmaEmpresaSinEnvioHabilitada ? 'Firma sin envío' : config.firmaSinEnvioDisponible ? 'Firma de ensayo sin envío' : config.habilitado ? (config.disponible ? 'Firma activa' : 'Firma no disponible') : 'Firma desactivada' }}
         </span>
       }
     </header>
@@ -67,6 +67,8 @@
           } @else if (!config.cargaCertificadoDisponible) {
             <p class="text-sm text-slate-700">La carga requiere instalar el esquema y configurar el cifrado.</p>
           }
+        } @else if (config.firmaEmpresaSinEnvioHabilitada === false) {
+          <p class="text-sm text-slate-700">La firma sin envío está deshabilitada para esta empresa.</p>
         } @else if (config.firmaSinEnvioDisponible) {
           <p class="rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-950">
             Firma los comprobantes de pruebas desde <a routerLink="/ventas" class="underline">Ventas</a> o
@@ -79,7 +81,14 @@
         }
 
         <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
-          @if (!config.firmaEmpresaSinEnvioHabilitada && (config.disponible || config.habilitado)) {
+          @if (!soloFirma() && config.firmaEmpresaSinEnvioConfigurable) {
+            <button type="button" (click)="cambiarFirmaSinEnvio(!config.firmaEmpresaSinEnvioHabilitada)"
+              [disabled]="guardandoFirma() || editandoCertificado()"
+              class="min-h-10 rounded-lg bg-institucional px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">
+              {{ config.firmaEmpresaSinEnvioHabilitada ? 'Deshabilitar firma sin envío' : 'Habilitar firma sin envío' }}
+            </button>
+          }
+          @if (config.firmaEmpresaSinEnvioHabilitada === undefined && (config.disponible || config.habilitado)) {
             <button type="button" (click)="cambiarFirma(!config.habilitado)" [disabled]="guardandoFirma() || guardandoConector() || editandoCertificado()"
               class="min-h-10 rounded-lg bg-institucional px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-institucional disabled:opacity-50">
               {{ config.habilitado ? 'Desactivar firma XML' : 'Activar firma XML' }}
@@ -92,7 +101,7 @@
               {{ config.certificado ? 'Reemplazar certificado' : 'Cargar certificado' }}
             </button>
           }
-          @if (config.certificado && !confirmarRetiro() && !editandoCertificado()) {
+          @if (config.certificado && config.firmaEmpresaSinEnvioHabilitada !== false && !confirmarRetiro() && !editandoCertificado()) {
             <button type="button" class="min-h-10 px-2 text-sm font-medium text-red-800 hover:underline"
               (click)="confirmarRetiro.set(true)" [disabled]="guardandoFirma() || guardandoConector()">Retirar certificado</button>
           }

@@ -167,6 +167,12 @@
                         Resetear pass
                       </button>
                     }
+                    @if (auth.esSuperadmin() && u.rol === 'CONTADOR' && u.activo && u.usuario.activo && !u.usuario.esSuperadmin) {
+                      <button type="button" (click)="cambiarPermisoFirmaXml(u)" [disabled]="guardandoPermiso() === u.usuarioId"
+                        class="rounded-lg border border-slate-300 px-2 py-1 text-slate-700 hover:bg-slate-50 disabled:opacity-50">
+                        {{ u.permisosExtra.puedeFirmarXml ? 'Revocar firma XML' : 'Permitir firma XML' }}
+                      </button>
+                    }
                     @if (esAdmin() && (u.rol === 'AUDITOR' || u.rol === 'AUDITOR_INTERNO' || u.rol === 'AUDITOR_EXTERNO' || u.rol === 'LECTURA')) {
                       @if (u.permisosExtra.vigente) {
                         <button
@@ -314,6 +320,12 @@
                     class="rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-700 hover:bg-slate-50"
                   >
                     Resetear pass
+                  </button>
+                }
+                @if (auth.esSuperadmin() && u.rol === 'CONTADOR' && u.activo && u.usuario.activo && !u.usuario.esSuperadmin) {
+                  <button type="button" (click)="cambiarPermisoFirmaXml(u)" [disabled]="guardandoPermiso() === u.usuarioId"
+                    class="rounded-lg border border-slate-300 px-2 py-1 text-slate-700 hover:bg-slate-50 disabled:opacity-50">
+                    {{ u.permisosExtra.puedeFirmarXml ? 'Revocar firma XML' : 'Permitir firma XML' }}
                   </button>
                 }
                 @if (esAdmin() && (u.rol === 'AUDITOR' || u.rol === 'AUDITOR_INTERNO' || u.rol === 'AUDITOR_EXTERNO' || u.rol === 'LECTURA')) {

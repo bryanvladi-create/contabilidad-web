@@ -26,6 +26,7 @@ export interface UsuarioDeEmpresa {
   };
   permisosExtra: {
     permiteEdicionExtra: boolean;
+    puedeFirmarXml?: boolean;
     vigente: boolean;
     expiraEn: string | null;
     otorgadoPor: string | null;
@@ -98,6 +99,12 @@ export class UsuariosService {
     return this.http.patch<{ mensaje: string; permisosExtra: unknown }>(
       `${API_URL}/empresas/${empresaId}/usuarios/${usuarioId}/permisos`,
       dto,
+    );
+  }
+
+  actualizarPermisoFirmaXml(empresaId: string, usuarioId: string, puedeFirmarXml: boolean) {
+    return this.http.patch<{ mensaje: string }>(
+      `${API_URL}/empresas/${empresaId}/usuarios/${usuarioId}/permiso-firma-xml`, { puedeFirmarXml },
     );
   }
 

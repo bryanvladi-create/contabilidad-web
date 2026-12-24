@@ -15,6 +15,7 @@ export interface EstadoFirmaXml {
   emisionRealDisponible?: boolean;
   cargaCertificadoDisponible?: boolean;
   firmaSinEnvioDisponible?: boolean;
+  firmaEmpresaSinEnvioConfigurable?: boolean;
   firmaEmpresaSinEnvioHabilitada?: boolean;
   firmaEmpresaSinEnvioDisponible?: boolean;
   certificado?: { titular: string; validoDesde: string; validoHasta: string; vigente: boolean } | null;
@@ -68,6 +69,10 @@ export class SriService {
 
   configurarFirmaXml(habilitado: boolean) {
     return this.http.patch<EstadoFirmaXml>(this.url + '/firma-xml', { habilitado });
+  }
+
+  configurarFirmaSinEnvio(habilitado: boolean) {
+    return this.http.patch<EstadoFirmaXml>(this.url + '/firma-xml/sin-envio/configuracion', { habilitado });
   }
 
   guardarCertificado(archivo: string, contrasena: string) {
