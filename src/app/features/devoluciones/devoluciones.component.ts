@@ -6,7 +6,7 @@ import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, signa
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import { catchError, forkJoin, merge, Observable, of, Subject, switchMap, timer } from 'rxjs';
+import { catchError, forkJoin, merge, Observable, of, Subject, switchMap, timer, throwError } from 'rxjs';
 import { API_URL } from '../../core/api.config';
 import { AuthService } from '../../core/auth.service';
 import { puedeEditar } from '../../core/permisos.util';
@@ -82,6 +82,7 @@ export class DevolucionesComponent {
   readonly emisionSimulada = signal(false);
   readonly emisionReal = signal(false);
   readonly puedeRegistrar = computed(() => puedeEditar(this.auth.usuario(), 'asientos.crear', this.reloj.ahora()));
+  private readonly puedeConsultarFirma = computed(() => this.puedeRegistrar() || this.auth.usuario()?.rol === 'ADMIN');
   readonly cargando = signal(true);
   readonly ocupado = signal(false);
   readonly error = signal('');
@@ -127,12 +128,14 @@ export class DevolucionesComponent {
         this.ventas.set([]);
         this.cuentas.set([]);
         return timer(0).pipe(switchMap(() => forkJoin({
-          firmaXml: this.puedeRegistrar() ? this.sri.estadoFirmaXml().pipe(
+          firmaXml: this.puedeConsultarFirma() ? this.sri.estadoFirmaXml().pipe(
             catchError(() => of(null)),
           ) : of(null),
           lista: this.http.get<Devolucion[]>(this.url),
           compras: this.puedeRegistrar() ? this.http.get<Factura[]>(API_URL + '/compras') : of([] as Factura[]),
-          ventas: this.puedeRegistrar() ? this.http.get<Factura[]>(API_URL + '/ventas') : of([] as Factura[]),
+          ventas: this.puedeConsultarFirma() ? this.http.get<Factura[]>(API_URL + '/ventas').pipe(
+            catchError(error => this.puedeRegistrar() ? throwError(() => error) : of([] as Factura[])),
+          ) : of([] as Factura[]),
           cuentas: this.puedeRegistrar() ? this.cuentasApi.listar() : of([] as PlanCuenta[]),
         })), catchError(() => {
           this.errorCarga.set(true);

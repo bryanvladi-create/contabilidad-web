@@ -88,6 +88,7 @@ export class FacturasVentaComponent {
   secuencialAutomatico = false;
   private operacionFiscal = '';
   readonly puedeRegistrar = computed(() => puedeEditar(this.auth.usuario(), 'asientos.crear', this.reloj.ahora()));
+  private readonly puedeConsultarFirma = computed(() => this.puedeRegistrar() || this.auth.usuario()?.rol === 'ADMIN');
   readonly facturas = signal<Factura[]>([]);
   readonly clientes = signal<Cliente[]>([]);
   readonly cuentas = signal<PlanCuenta[]>([]);
@@ -140,7 +141,7 @@ export class FacturasVentaComponent {
         this.errorCarga.set('');
         this.cargando.set(true);
         return timer(0).pipe(switchMap(() => forkJoin({
-          firmaXml: this.puedeRegistrar() ? this.sri.estadoFirmaXml().pipe(
+          firmaXml: this.puedeConsultarFirma() ? this.sri.estadoFirmaXml().pipe(
             catchError(() => of(null)),
           ) : of(null),
           facturas: this.http.get<Factura[]>(this.url),
